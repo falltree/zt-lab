@@ -1,0 +1,49 @@
+2026-05-03 02:46:37,723 - integration_test - INFO - 
+================================================================================
+2026-05-03 02:46:37,723 - integration_test - INFO - ALPHA MINE INTEGRATION TEST SUITE
+2026-05-03 02:46:37,723 - integration_test - INFO - ================================================================================
+2026-05-03 02:46:37,723 - integration_test - INFO - ================================================================================
+2026-05-03 02:46:37,724 - integration_test - INFO - Test 1: Module imports
+2026-05-03 02:46:37,724 - integration_test - INFO - ================================================================================
+2026-05-03 02:46:38,362 - integration_test - INFO - ✓ Original system modules imported
+2026-05-03 02:46:38,362 - integration_test - INFO - ✓ New Alpha modules imported
+2026-05-03 02:46:38,854 - integration_test - INFO - ✓ Extended FactorEngine imported
+2026-05-03 02:46:38,854 - integration_test - INFO - ✓ All module imports successful!
+2026-05-03 02:46:38,854 - integration_test - INFO - 
+================================================================================
+2026-05-03 02:46:38,854 - integration_test - INFO - Test 2: FactorEngine Event Generation
+2026-05-03 02:46:38,854 - integration_test - INFO - ================================================================================
+2026-05-03 02:46:38,857 - integration_test - ERROR - ✗ FactorEngine test failed: name 'FactorEngine' is not defined
+2026-05-03 02:46:38,860 - integration_test - INFO - 
+================================================================================
+2026-05-03 02:46:38,860 - integration_test - INFO - Test 3: ICEngine Stability Computation
+2026-05-03 02:46:38,860 - integration_test - INFO - ================================================================================
+2026-05-03 02:46:38,863 - integration_test - INFO - ✓ compute_stable_ic method exists
+2026-05-03 02:46:38,863 - integration_test - INFO - ✓ ICEngine extension test passed!
+2026-05-03 02:46:38,863 - integration_test - INFO - 
+================================================================================
+2026-05-03 02:46:38,863 - integration_test - INFO - Test 4: WalkForward Audit Integration
+2026-05-03 02:46:38,863 - integration_test - INFO - ================================================================================
+2026-05-03 02:46:38,866 - integration_test - INFO - ✓ Audit methods exist in WalkForward
+2026-05-03 02:46:38,866 - integration_test - INFO - ✓ WalkForward extension test passed!
+2026-05-03 02:46:38,866 - integration_test - INFO - 
+================================================================================
+2026-05-03 02:46:38,866 - integration_test - INFO - Test 5: Alpha Module Core Functions
+2026-05-03 02:46:38,866 - integration_test - INFO - ================================================================================
+2026-05-03 02:46:38,994 - integration_test - INFO - ✓ Generated 10 candidate alphas
+2026-05-03 02:46:39,204 - integration_test - INFO - ✓ Pre-audit: 4 / 10 alphas passed
+2026-05-03 02:46:39,217 - integration_test - INFO - ✓ Combine_alphas: generated 1500 values
+2026-05-03 02:46:39,217 - integration_test - INFO - ✓ Alpha module core functions test passed!
+2026-05-03 02:46:39,217 - integration_test - INFO - 
+================================================================================
+2026-05-03 02:46:39,217 - integration_test - INFO - SUMMARY
+2026-05-03 02:46:39,217 - integration_test - INFO - ================================================================================
+2026-05-03 02:46:39,217 - integration_test - INFO - Module Imports: ✓ PASS
+2026-05-03 02:46:39,218 - integration_test - INFO - FactorEngine Extension: ✗ FAIL
+2026-05-03 02:46:39,218 - integration_test - INFO - ICEngine Extension: ✓ PASS
+2026-05-03 02:46:39,218 - integration_test - INFO - WalkForward Extension: ✓ PASS
+2026-05-03 02:46:39,218 - integration_test - INFO - Alpha Module Core: ✓ PASS
+2026-05-03 02:46:39,218 - integration_test - INFO - 
+================================================================================
+2026-05-03 02:46:39,218 - integration_test - WARNING - ✗ Some tests failed!
+2026-05-03 02:46:39,218 - integration_test - INFO - ================================================================================

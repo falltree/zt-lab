@@ -1,0 +1,564 @@
+2026-05-02 15:33:39,015 - model_trainer - INFO - Prepared training data: 0 samples, 10 features
+2026-05-02 15:33:39,017 - model_trainer - ERROR - Training failed: Cannot have number of folds=6 greater than the number of samples=0.
+2026-05-02 15:34:36,305 - model_trainer - INFO - Prepared training data: 1900 samples, 42 features
+2026-05-02 15:34:36,330 - model_trainer - INFO - Model trained with linear method, CV R2: -10.5381
+2026-05-02 15:34:39,128 - model_trainer - INFO - Prepared training data: 9784 samples, 23 features
+2026-05-02 15:34:39,152 - model_trainer - INFO - Model trained with linear method, CV R2: -0.0362
+2026-05-02 15:34:59,740 - model_trainer - INFO - Prepared training data: 1900 samples, 42 features
+2026-05-02 15:34:59,755 - model_trainer - INFO - Model trained with linear method, CV R2: -10.5381
+2026-05-02 15:35:02,552 - model_trainer - INFO - Prepared training data: 9784 samples, 23 features
+2026-05-02 15:35:02,576 - model_trainer - INFO - Model trained with linear method, CV R2: -0.0362
+2026-05-02 16:43:52,180 - model_trainer - INFO - Prepared training data: 2632452 samples, 44 features
+2026-05-02 16:44:08,110 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0365
+2026-05-02 16:44:08,125 - model_trainer - INFO - Model ridge trained successfully
+2026-05-02 16:44:18,584 - model_trainer - INFO - Model trained with linear method, CV R2: 0.0365
+2026-05-02 16:44:18,588 - model_trainer - INFO - Model linear trained successfully
+2026-05-02 17:01:03,818 - model_trainer - INFO - Prepared training data: 2667732 samples, 20 features
+2026-05-02 17:01:11,167 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0099
+2026-05-02 17:01:11,179 - model_trainer - INFO - Model ridge trained successfully
+2026-05-02 17:01:14,423 - model_trainer - INFO - Model trained with linear method, CV R2: 0.0083
+2026-05-02 17:01:14,431 - model_trainer - INFO - Model linear trained successfully
+2026-05-02 17:24:39,587 - model_trainer - INFO - Prepared training data: 2667741 samples, 8 features
+2026-05-02 17:24:41,928 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0057
+2026-05-02 17:24:42,149 - model_trainer - INFO - Model ridge trained successfully
+2026-05-02 17:24:43,286 - model_trainer - INFO - Model trained with linear method, CV R2: 0.0057
+2026-05-02 17:24:43,288 - model_trainer - INFO - Model linear trained successfully
+2026-05-02 17:31:33,732 - model_trainer - INFO - Prepared training data: 1119249 samples, 16 features
+2026-05-02 17:31:34,661 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0249
+2026-05-02 17:31:35,399 - model_trainer - INFO - Prepared training data: 1141793 samples, 16 features
+2026-05-02 17:34:29,731 - model_trainer - INFO - Prepared training data: 1119249 samples, 17 features
+2026-05-02 17:34:30,662 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0252
+2026-05-02 17:34:31,422 - model_trainer - INFO - Prepared training data: 1141793 samples, 17 features
+2026-05-02 17:35:22,861 - model_trainer - INFO - Prepared training data: 1119249 samples, 16 features
+2026-05-02 17:35:23,838 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0258
+2026-05-02 17:35:24,726 - model_trainer - INFO - Prepared training data: 1141793 samples, 16 features
+2026-05-02 17:35:40,085 - model_trainer - INFO - Prepared training data: 1141793 samples, 15 features
+2026-05-02 17:35:41,280 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0125
+2026-05-02 17:35:41,476 - model_trainer - INFO - Prepared training data: 201546 samples, 15 features
+2026-05-02 17:40:03,474 - model_trainer - INFO - Prepared training data: 704773 samples, 16 features
+2026-05-02 17:40:03,510 - model_trainer - ERROR - Training failed: Input contains infinity or a value too large for dtype('float64').
+2026-05-02 17:40:47,653 - model_trainer - INFO - Prepared training data: 704773 samples, 17 features
+2026-05-02 17:40:48,315 - model_trainer - INFO - Model trained with ridge method, CV R2: -5054545698455928027742208.0000
+2026-05-02 17:40:48,961 - model_trainer - INFO - Prepared training data: 764949 samples, 17 features
+2026-05-02 17:41:01,710 - model_trainer - INFO - Prepared training data: 764951 samples, 14 features
+2026-05-02 17:41:02,301 - model_trainer - INFO - Model trained with ridge method, CV R2: -33544605165455916679561216.0000
+2026-05-02 17:41:02,855 - model_trainer - INFO - Prepared training data: 822067 samples, 14 features
+2026-05-02 17:41:16,212 - model_trainer - INFO - Prepared training data: 822068 samples, 1 features
+2026-05-02 17:41:16,271 - model_trainer - INFO - Model trained with ridge method, CV R2: -42650879646713908297728.0000
+2026-05-02 17:41:16,795 - model_trainer - INFO - Prepared training data: 928545 samples, 1 features
+2026-05-02 17:41:31,227 - model_trainer - INFO - Prepared training data: 928545 samples, 8 features
+2026-05-02 17:41:31,718 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0018
+2026-05-02 17:41:32,462 - model_trainer - INFO - Prepared training data: 1016575 samples, 8 features
+2026-05-02 17:41:46,072 - model_trainer - INFO - Prepared training data: 1016575 samples, 15 features
+2026-05-02 17:41:46,968 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0177
+2026-05-02 17:41:47,695 - model_trainer - INFO - Prepared training data: 1085248 samples, 15 features
+2026-05-02 17:42:02,455 - model_trainer - INFO - Prepared training data: 1085248 samples, 19 features
+2026-05-02 17:42:04,106 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0103
+2026-05-02 17:42:04,880 - model_trainer - INFO - Prepared training data: 1119247 samples, 19 features
+2026-05-02 17:42:19,479 - model_trainer - INFO - Prepared training data: 1119249 samples, 15 features
+2026-05-02 17:42:20,472 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0248
+2026-05-02 17:42:21,179 - model_trainer - INFO - Prepared training data: 1141793 samples, 15 features
+2026-05-02 17:48:38,033 - model_trainer - INFO - Prepared training data: 329752 samples, 16 features
+2026-05-02 17:48:38,285 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0592
+2026-05-02 17:48:38,327 - model_trainer - INFO - Prepared training data: 10175 samples, 16 features
+2026-05-02 17:48:38,549 - model_trainer - INFO - Prepared training data: 334284 samples, 16 features
+2026-05-02 17:48:38,794 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0347
+2026-05-02 17:48:38,831 - model_trainer - INFO - Prepared training data: 6864 samples, 16 features
+2026-05-02 17:48:39,061 - model_trainer - INFO - Prepared training data: 359241 samples, 16 features
+2026-05-02 17:48:39,316 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0323
+2026-05-02 17:48:39,367 - model_trainer - INFO - Prepared training data: 0 samples, 16 features
+2026-05-02 17:48:39,605 - model_trainer - INFO - Prepared training data: 357713 samples, 16 features
+2026-05-02 17:48:39,848 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0813
+2026-05-02 17:48:39,884 - model_trainer - INFO - Prepared training data: 0 samples, 16 features
+2026-05-02 17:48:40,129 - model_trainer - INFO - Prepared training data: 349245 samples, 16 features
+2026-05-02 17:48:40,368 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0254
+2026-05-02 17:48:40,415 - model_trainer - INFO - Prepared training data: 3451 samples, 16 features
+2026-05-02 17:48:40,647 - model_trainer - INFO - Prepared training data: 354467 samples, 16 features
+2026-05-02 17:48:40,887 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0238
+2026-05-02 17:48:40,928 - model_trainer - INFO - Prepared training data: 6986 samples, 16 features
+2026-05-02 17:48:50,896 - model_trainer - INFO - Prepared training data: 347835 samples, 9 features
+2026-05-02 17:48:51,062 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0103
+2026-05-02 17:48:51,105 - model_trainer - INFO - Prepared training data: 10896 samples, 9 features
+2026-05-02 17:48:51,341 - model_trainer - INFO - Prepared training data: 374910 samples, 9 features
+2026-05-02 17:48:51,514 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0093
+2026-05-02 17:48:51,555 - model_trainer - INFO - Prepared training data: 3673 samples, 9 features
+2026-05-02 17:48:51,780 - model_trainer - INFO - Prepared training data: 380743 samples, 9 features
+2026-05-02 17:48:51,949 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0057
+2026-05-02 17:48:51,989 - model_trainer - INFO - Prepared training data: 7475 samples, 9 features
+2026-05-02 17:48:52,221 - model_trainer - INFO - Prepared training data: 384049 samples, 9 features
+2026-05-02 17:48:52,399 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0037
+2026-05-02 17:48:52,448 - model_trainer - INFO - Prepared training data: 0 samples, 9 features
+2026-05-02 17:48:52,692 - model_trainer - INFO - Prepared training data: 369233 samples, 9 features
+2026-05-02 17:48:52,859 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0046
+2026-05-02 17:48:52,899 - model_trainer - INFO - Prepared training data: 3846 samples, 9 features
+2026-05-02 17:48:53,133 - model_trainer - INFO - Prepared training data: 384845 samples, 9 features
+2026-05-02 17:48:53,296 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0023
+2026-05-02 17:48:53,336 - model_trainer - INFO - Prepared training data: 11609 samples, 9 features
+2026-05-02 17:49:15,927 - model_trainer - INFO - Prepared training data: 435331 samples, 8 features
+2026-05-02 17:49:16,150 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0151
+2026-05-02 17:49:16,200 - model_trainer - INFO - Prepared training data: 4560 samples, 8 features
+2026-05-02 17:49:16,484 - model_trainer - INFO - Prepared training data: 446958 samples, 8 features
+2026-05-02 17:49:16,675 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0055
+2026-05-02 17:49:16,728 - model_trainer - INFO - Prepared training data: 13795 samples, 8 features
+2026-05-02 17:49:17,029 - model_trainer - INFO - Prepared training data: 481257 samples, 8 features
+2026-05-02 17:49:17,221 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0013
+2026-05-02 17:49:17,266 - model_trainer - INFO - Prepared training data: 4634 samples, 8 features
+2026-05-02 17:49:17,571 - model_trainer - INFO - Prepared training data: 475402 samples, 8 features
+2026-05-02 17:49:17,759 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0071
+2026-05-02 17:49:17,804 - model_trainer - INFO - Prepared training data: 0 samples, 8 features
+2026-05-02 17:49:18,105 - model_trainer - INFO - Prepared training data: 464277 samples, 8 features
+2026-05-02 17:49:18,289 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0035
+2026-05-02 17:49:18,340 - model_trainer - INFO - Prepared training data: 9397 samples, 8 features
+2026-05-02 17:49:18,625 - model_trainer - INFO - Prepared training data: 481539 samples, 8 features
+2026-05-02 17:49:18,816 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0017
+2026-05-02 17:49:18,866 - model_trainer - INFO - Prepared training data: 9451 samples, 8 features
+2026-05-02 17:49:31,522 - model_trainer - INFO - Prepared training data: 471502 samples, 15 features
+2026-05-02 17:49:31,877 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0052
+2026-05-02 17:49:31,929 - model_trainer - INFO - Prepared training data: 4892 samples, 15 features
+2026-05-02 17:49:32,261 - model_trainer - INFO - Prepared training data: 497774 samples, 15 features
+2026-05-02 17:49:32,651 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0061
+2026-05-02 17:49:32,709 - model_trainer - INFO - Prepared training data: 14797 samples, 15 features
+2026-05-02 17:49:33,041 - model_trainer - INFO - Prepared training data: 515298 samples, 15 features
+2026-05-02 17:49:33,399 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0059
+2026-05-02 17:49:33,449 - model_trainer - INFO - Prepared training data: 0 samples, 15 features
+2026-05-02 17:49:33,776 - model_trainer - INFO - Prepared training data: 503740 samples, 15 features
+2026-05-02 17:49:34,105 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0210
+2026-05-02 17:49:34,150 - model_trainer - INFO - Prepared training data: 0 samples, 15 features
+2026-05-02 17:49:34,479 - model_trainer - INFO - Prepared training data: 496316 samples, 15 features
+2026-05-02 17:49:34,800 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0167
+2026-05-02 17:49:34,851 - model_trainer - INFO - Prepared training data: 9951 samples, 15 features
+2026-05-02 17:49:35,173 - model_trainer - INFO - Prepared training data: 508804 samples, 15 features
+2026-05-02 17:49:35,500 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0289
+2026-05-02 17:49:35,546 - model_trainer - INFO - Prepared training data: 4973 samples, 15 features
+2026-05-02 17:49:50,601 - model_trainer - INFO - Prepared training data: 487592 samples, 19 features
+2026-05-02 17:49:51,106 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.1249
+2026-05-02 17:49:51,172 - model_trainer - INFO - Prepared training data: 15107 samples, 19 features
+2026-05-02 17:49:51,591 - model_trainer - INFO - Prepared training data: 493239 samples, 19 features
+2026-05-02 17:49:52,015 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.1379
+2026-05-02 17:49:52,077 - model_trainer - INFO - Prepared training data: 10088 samples, 19 features
+2026-05-02 17:49:52,552 - model_trainer - INFO - Prepared training data: 528931 samples, 19 features
+2026-05-02 17:49:53,034 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0321
+2026-05-02 17:49:53,091 - model_trainer - INFO - Prepared training data: 0 samples, 19 features
+2026-05-02 17:49:53,468 - model_trainer - INFO - Prepared training data: 519312 samples, 19 features
+2026-05-02 17:49:53,963 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0312
+2026-05-02 17:49:54,021 - model_trainer - INFO - Prepared training data: 0 samples, 19 features
+2026-05-02 17:49:54,378 - model_trainer - INFO - Prepared training data: 509618 samples, 19 features
+2026-05-02 17:49:54,808 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0625
+2026-05-02 17:49:54,860 - model_trainer - INFO - Prepared training data: 5031 samples, 19 features
+2026-05-02 17:49:55,229 - model_trainer - INFO - Prepared training data: 515100 samples, 19 features
+2026-05-02 17:49:55,667 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0404
+2026-05-02 17:49:55,729 - model_trainer - INFO - Prepared training data: 10097 samples, 19 features
+2026-05-02 17:50:10,223 - model_trainer - INFO - Prepared training data: 494469 samples, 15 features
+2026-05-02 17:50:10,625 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0553
+2026-05-02 17:50:10,686 - model_trainer - INFO - Prepared training data: 15294 samples, 15 features
+2026-05-02 17:50:11,035 - model_trainer - INFO - Prepared training data: 520811 samples, 15 features
+2026-05-02 17:50:11,450 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0239
+2026-05-02 17:50:11,518 - model_trainer - INFO - Prepared training data: 5105 samples, 15 features
+2026-05-02 17:50:11,861 - model_trainer - INFO - Prepared training data: 536844 samples, 15 features
+2026-05-02 17:50:12,266 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0156
+2026-05-02 17:50:12,331 - model_trainer - INFO - Prepared training data: 10226 samples, 15 features
+2026-05-02 17:50:12,699 - model_trainer - INFO - Prepared training data: 542849 samples, 15 features
+2026-05-02 17:50:13,144 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0058
+2026-05-02 17:50:13,187 - model_trainer - INFO - Prepared training data: 0 samples, 15 features
+2026-05-02 17:50:13,530 - model_trainer - INFO - Prepared training data: 522944 samples, 15 features
+2026-05-02 17:50:13,985 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0035
+2026-05-02 17:50:14,033 - model_trainer - INFO - Prepared training data: 0 samples, 15 features
+2026-05-02 17:50:14,380 - model_trainer - INFO - Prepared training data: 528658 samples, 15 features
+2026-05-02 17:50:14,722 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0040
+2026-05-02 17:50:14,778 - model_trainer - INFO - Prepared training data: 15343 samples, 15 features
+2026-05-02 18:17:38,390 - model_trainer - INFO - Prepared training data: 329752 samples, 1 features
+2026-05-02 18:17:38,423 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0087
+2026-05-02 18:17:38,486 - model_trainer - INFO - Prepared training data: 10175 samples, 1 features
+2026-05-02 18:17:38,708 - model_trainer - INFO - Prepared training data: 334284 samples, 1 features
+2026-05-02 18:17:38,735 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0035
+2026-05-02 18:17:38,773 - model_trainer - INFO - Prepared training data: 6864 samples, 1 features
+2026-05-02 18:17:39,021 - model_trainer - INFO - Prepared training data: 359241 samples, 1 features
+2026-05-02 18:17:39,049 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0006
+2026-05-02 18:17:39,119 - model_trainer - INFO - Prepared training data: 0 samples, 1 features
+2026-05-02 18:17:39,352 - model_trainer - INFO - Prepared training data: 357713 samples, 1 features
+2026-05-02 18:17:39,389 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0014
+2026-05-02 18:17:39,427 - model_trainer - INFO - Prepared training data: 0 samples, 1 features
+2026-05-02 18:17:39,675 - model_trainer - INFO - Prepared training data: 349245 samples, 1 features
+2026-05-02 18:17:39,704 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0002
+2026-05-02 18:17:39,769 - model_trainer - INFO - Prepared training data: 3451 samples, 1 features
+2026-05-02 18:17:40,004 - model_trainer - INFO - Prepared training data: 354467 samples, 1 features
+2026-05-02 18:17:40,029 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0001
+2026-05-02 18:17:40,074 - model_trainer - INFO - Prepared training data: 6986 samples, 1 features
+2026-05-02 18:22:40,273 - model_trainer - INFO - Prepared training data: 347835 samples, 13 features
+2026-05-02 18:22:40,518 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0113
+2026-05-02 18:22:40,581 - model_trainer - INFO - Prepared training data: 10896 samples, 13 features
+2026-05-02 18:22:40,858 - model_trainer - INFO - Prepared training data: 374910 samples, 13 features
+2026-05-02 18:22:41,091 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0083
+2026-05-02 18:22:41,137 - model_trainer - INFO - Prepared training data: 3673 samples, 13 features
+2026-05-02 18:22:41,391 - model_trainer - INFO - Prepared training data: 380743 samples, 13 features
+2026-05-02 18:22:41,634 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0058
+2026-05-02 18:22:41,705 - model_trainer - INFO - Prepared training data: 7475 samples, 13 features
+2026-05-02 18:22:41,978 - model_trainer - INFO - Prepared training data: 384049 samples, 13 features
+2026-05-02 18:22:42,219 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0104
+2026-05-02 18:22:42,251 - model_trainer - INFO - Prepared training data: 0 samples, 13 features
+2026-05-02 18:22:42,491 - model_trainer - INFO - Prepared training data: 369233 samples, 13 features
+2026-05-02 18:22:42,698 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0147
+2026-05-02 18:22:42,762 - model_trainer - INFO - Prepared training data: 3846 samples, 13 features
+2026-05-02 18:22:43,036 - model_trainer - INFO - Prepared training data: 384845 samples, 13 features
+2026-05-02 18:22:43,261 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0175
+2026-05-02 18:22:43,313 - model_trainer - INFO - Prepared training data: 11609 samples, 13 features
+2026-05-02 18:27:50,201 - model_trainer - INFO - Prepared training data: 394777 samples, 6 features
+2026-05-02 18:27:50,332 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0011
+2026-05-02 18:27:50,397 - model_trainer - INFO - Prepared training data: 8330 samples, 6 features
+2026-05-02 18:27:50,656 - model_trainer - INFO - Prepared training data: 407276 samples, 6 features
+2026-05-02 18:27:50,795 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0006
+2026-05-02 18:27:50,851 - model_trainer - INFO - Prepared training data: 8448 samples, 6 features
+2026-05-02 18:27:51,131 - model_trainer - INFO - Prepared training data: 440188 samples, 6 features
+2026-05-02 18:27:51,278 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0012
+2026-05-02 18:27:51,340 - model_trainer - INFO - Prepared training data: 0 samples, 6 features
+2026-05-02 18:27:51,599 - model_trainer - INFO - Prepared training data: 432945 samples, 6 features
+2026-05-02 18:27:51,746 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0030
+2026-05-02 18:27:51,786 - model_trainer - INFO - Prepared training data: 0 samples, 6 features
+2026-05-02 18:27:52,047 - model_trainer - INFO - Prepared training data: 416192 samples, 6 features
+2026-05-02 18:27:52,184 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0020
+2026-05-02 18:27:52,263 - model_trainer - INFO - Prepared training data: 8669 samples, 6 features
+2026-05-02 18:27:52,540 - model_trainer - INFO - Prepared training data: 437326 samples, 6 features
+2026-05-02 18:27:52,682 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0033
+2026-05-02 18:27:52,730 - model_trainer - INFO - Prepared training data: 13081 samples, 6 features
+2026-05-02 18:33:46,859 - model_trainer - INFO - Prepared training data: 435327 samples, 13 features
+2026-05-02 18:33:47,239 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0572
+2026-05-02 18:33:47,336 - model_trainer - INFO - Prepared training data: 4560 samples, 13 features
+2026-05-02 18:33:47,673 - model_trainer - INFO - Prepared training data: 446954 samples, 13 features
+2026-05-02 18:33:47,994 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0479
+2026-05-02 18:33:48,082 - model_trainer - INFO - Prepared training data: 13795 samples, 13 features
+2026-05-02 18:33:48,412 - model_trainer - INFO - Prepared training data: 481253 samples, 13 features
+2026-05-02 18:33:48,720 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0292
+2026-05-02 18:33:48,812 - model_trainer - INFO - Prepared training data: 4634 samples, 13 features
+2026-05-02 18:33:49,133 - model_trainer - INFO - Prepared training data: 475402 samples, 13 features
+2026-05-02 18:33:49,456 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0521
+2026-05-02 18:33:49,528 - model_trainer - INFO - Prepared training data: 0 samples, 13 features
+2026-05-02 18:33:49,854 - model_trainer - INFO - Prepared training data: 464277 samples, 13 features
+2026-05-02 18:33:50,134 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0534
+2026-05-02 18:33:50,236 - model_trainer - INFO - Prepared training data: 9397 samples, 13 features
+2026-05-02 18:33:50,557 - model_trainer - INFO - Prepared training data: 481539 samples, 13 features
+2026-05-02 18:33:50,855 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0271
+2026-05-02 18:33:50,940 - model_trainer - INFO - Prepared training data: 9451 samples, 13 features
+2026-05-02 18:40:18,435 - model_trainer - INFO - Prepared training data: 471502 samples, 2 features
+2026-05-02 18:40:18,548 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0027
+2026-05-02 18:40:18,613 - model_trainer - INFO - Prepared training data: 4892 samples, 2 features
+2026-05-02 18:40:18,942 - model_trainer - INFO - Prepared training data: 497774 samples, 2 features
+2026-05-02 18:40:19,051 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0026
+2026-05-02 18:40:19,107 - model_trainer - INFO - Prepared training data: 14797 samples, 2 features
+2026-05-02 18:40:19,410 - model_trainer - INFO - Prepared training data: 515298 samples, 2 features
+2026-05-02 18:40:19,522 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0029
+2026-05-02 18:40:19,592 - model_trainer - INFO - Prepared training data: 0 samples, 2 features
+2026-05-02 18:40:19,890 - model_trainer - INFO - Prepared training data: 503740 samples, 2 features
+2026-05-02 18:40:19,998 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0055
+2026-05-02 18:40:20,037 - model_trainer - INFO - Prepared training data: 0 samples, 2 features
+2026-05-02 18:40:20,343 - model_trainer - INFO - Prepared training data: 496316 samples, 2 features
+2026-05-02 18:40:20,449 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0039
+2026-05-02 18:40:20,535 - model_trainer - INFO - Prepared training data: 9949 samples, 2 features
+2026-05-02 18:40:20,838 - model_trainer - INFO - Prepared training data: 508789 samples, 2 features
+2026-05-02 18:40:20,946 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0044
+2026-05-02 18:40:21,004 - model_trainer - INFO - Prepared training data: 4972 samples, 2 features
+2026-05-02 18:47:24,293 - model_trainer - INFO - Prepared training data: 487611 samples, 5 features
+2026-05-02 18:47:24,443 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0299
+2026-05-02 18:47:24,534 - model_trainer - INFO - Prepared training data: 15107 samples, 5 features
+2026-05-02 18:47:24,836 - model_trainer - INFO - Prepared training data: 493239 samples, 5 features
+2026-05-02 18:47:24,989 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0505
+2026-05-02 18:47:25,064 - model_trainer - INFO - Prepared training data: 10088 samples, 5 features
+2026-05-02 18:47:25,382 - model_trainer - INFO - Prepared training data: 528931 samples, 5 features
+2026-05-02 18:47:25,553 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0141
+2026-05-02 18:47:25,606 - model_trainer - INFO - Prepared training data: 0 samples, 5 features
+2026-05-02 18:47:25,923 - model_trainer - INFO - Prepared training data: 519314 samples, 5 features
+2026-05-02 18:47:26,075 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0171
+2026-05-02 18:47:26,127 - model_trainer - INFO - Prepared training data: 0 samples, 5 features
+2026-05-02 18:47:26,433 - model_trainer - INFO - Prepared training data: 509620 samples, 5 features
+2026-05-02 18:47:26,589 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0255
+2026-05-02 18:47:26,660 - model_trainer - INFO - Prepared training data: 5031 samples, 5 features
+2026-05-02 18:47:26,967 - model_trainer - INFO - Prepared training data: 515102 samples, 5 features
+2026-05-02 18:47:27,120 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0209
+2026-05-02 18:47:27,175 - model_trainer - INFO - Prepared training data: 10097 samples, 5 features
+2026-05-02 18:55:05,526 - model_trainer - INFO - Prepared training data: 494469 samples, 7 features
+2026-05-02 18:55:05,743 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0387
+2026-05-02 18:55:05,831 - model_trainer - INFO - Prepared training data: 15294 samples, 7 features
+2026-05-02 18:55:06,226 - model_trainer - INFO - Prepared training data: 520811 samples, 7 features
+2026-05-02 18:55:06,475 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0164
+2026-05-02 18:55:06,530 - model_trainer - INFO - Prepared training data: 5105 samples, 7 features
+2026-05-02 18:55:06,903 - model_trainer - INFO - Prepared training data: 536844 samples, 7 features
+2026-05-02 18:55:07,173 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0085
+2026-05-02 18:55:07,257 - model_trainer - INFO - Prepared training data: 10226 samples, 7 features
+2026-05-02 18:55:07,654 - model_trainer - INFO - Prepared training data: 542849 samples, 7 features
+2026-05-02 18:55:07,907 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0046
+2026-05-02 18:55:07,948 - model_trainer - INFO - Prepared training data: 0 samples, 7 features
+2026-05-02 18:55:08,306 - model_trainer - INFO - Prepared training data: 522944 samples, 7 features
+2026-05-02 18:55:08,508 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0031
+2026-05-02 18:55:08,579 - model_trainer - INFO - Prepared training data: 0 samples, 7 features
+2026-05-02 18:55:08,930 - model_trainer - INFO - Prepared training data: 528658 samples, 7 features
+2026-05-02 18:55:09,120 - model_trainer - INFO - Model trained with ridge method, CV R2: 0.0034
+2026-05-02 18:55:09,179 - model_trainer - INFO - Prepared training data: 15343 samples, 7 features
+2026-05-02 21:28:55,296 - model_trainer - INFO - Prepared training data: 588450 samples, 5 features
+2026-05-02 21:28:55,891 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.6132
+2026-05-02 21:28:55,911 - model_trainer - INFO - Prepared training data: 116083 samples, 5 features
+2026-05-02 21:28:56,013 - model_trainer - INFO - Prepared training data: 594227 samples, 5 features
+2026-05-02 21:28:56,273 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5218
+2026-05-02 21:28:56,296 - model_trainer - INFO - Prepared training data: 111187 samples, 5 features
+2026-05-02 21:28:56,419 - model_trainer - INFO - Prepared training data: 630050 samples, 5 features
+2026-05-02 21:28:56,876 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.2133
+2026-05-02 21:28:56,894 - model_trainer - INFO - Prepared training data: 96115 samples, 5 features
+2026-05-02 21:28:56,979 - model_trainer - INFO - Prepared training data: 620573 samples, 5 features
+2026-05-02 21:28:57,361 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5442
+2026-05-02 21:28:57,373 - model_trainer - INFO - Prepared training data: 91061 samples, 5 features
+2026-05-02 21:28:57,454 - model_trainer - INFO - Prepared training data: 610974 samples, 5 features
+2026-05-02 21:28:57,735 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5293
+2026-05-02 21:28:57,748 - model_trainer - INFO - Prepared training data: 106256 samples, 5 features
+2026-05-02 21:28:57,851 - model_trainer - INFO - Prepared training data: 616482 samples, 5 features
+2026-05-02 21:28:58,273 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.4306
+2026-05-02 21:28:58,282 - model_trainer - INFO - Prepared training data: 10097 samples, 5 features
+2026-05-02 21:31:00,635 - model_trainer - INFO - Prepared training data: 597126 samples, 5 features
+2026-05-02 21:31:02,483 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.2862
+2026-05-02 21:31:02,505 - model_trainer - INFO - Prepared training data: 117971 samples, 5 features
+2026-05-02 21:31:02,604 - model_trainer - INFO - Prepared training data: 623593 samples, 5 features
+2026-05-02 21:31:03,009 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3660
+2026-05-02 21:31:03,026 - model_trainer - INFO - Prepared training data: 107852 samples, 5 features
+2026-05-02 21:31:03,120 - model_trainer - INFO - Prepared training data: 639732 samples, 5 features
+2026-05-02 21:31:03,570 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3329
+2026-05-02 21:31:03,587 - model_trainer - INFO - Prepared training data: 113099 samples, 5 features
+2026-05-02 21:31:03,690 - model_trainer - INFO - Prepared training data: 645801 samples, 5 features
+2026-05-02 21:31:04,103 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0606
+2026-05-02 21:31:04,114 - model_trainer - INFO - Prepared training data: 87486 samples, 5 features
+2026-05-02 21:31:04,203 - model_trainer - INFO - Prepared training data: 626037 samples, 5 features
+2026-05-02 21:31:04,614 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0491
+2026-05-02 21:31:04,622 - model_trainer - INFO - Prepared training data: 102916 samples, 5 features
+2026-05-02 21:31:04,712 - model_trainer - INFO - Prepared training data: 631768 samples, 5 features
+2026-05-02 21:31:04,980 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0826
+2026-05-02 21:31:04,992 - model_trainer - INFO - Prepared training data: 15343 samples, 5 features
+2026-05-02 23:17:46,347 - model_trainer - INFO - Prepared training data: 397901 samples, 5 features
+2026-05-02 23:17:46,516 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5869
+2026-05-02 23:17:46,523 - model_trainer - INFO - Prepared training data: 78714 samples, 5 features
+2026-05-02 23:17:46,556 - model_trainer - INFO - Prepared training data: 402875 samples, 5 features
+2026-05-02 23:17:46,709 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5445
+2026-05-02 23:17:46,712 - model_trainer - INFO - Prepared training data: 75993 samples, 5 features
+2026-05-02 23:17:46,761 - model_trainer - INFO - Prepared training data: 428436 samples, 5 features
+2026-05-02 23:17:46,916 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3346
+2026-05-02 23:17:46,920 - model_trainer - INFO - Prepared training data: 69298 samples, 5 features
+2026-05-02 23:17:46,957 - model_trainer - INFO - Prepared training data: 427111 samples, 5 features
+2026-05-02 23:17:47,117 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1976
+2026-05-02 23:17:47,120 - model_trainer - INFO - Prepared training data: 62545 samples, 5 features
+2026-05-02 23:17:47,160 - model_trainer - INFO - Prepared training data: 418866 samples, 5 features
+2026-05-02 23:17:47,313 - model_trainer - INFO - Model trained with ridge method, CV R2: -1120500917817962306092400640.0000
+2026-05-02 23:17:47,319 - model_trainer - INFO - Prepared training data: 73514 samples, 5 features
+2026-05-02 23:17:47,356 - model_trainer - INFO - Prepared training data: 424601 samples, 5 features
+2026-05-02 23:17:47,510 - model_trainer - INFO - Model trained with ridge method, CV R2: -1100943956270590413078790144.0000
+2026-05-02 23:17:47,516 - model_trainer - INFO - Prepared training data: 6986 samples, 5 features
+2026-05-02 23:18:26,600 - model_trainer - INFO - Prepared training data: 420919 samples, 5 features
+2026-05-02 23:18:26,754 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0868
+2026-05-02 23:18:26,758 - model_trainer - INFO - Prepared training data: 84643 samples, 5 features
+2026-05-02 23:18:26,794 - model_trainer - INFO - Prepared training data: 448766 samples, 5 features
+2026-05-02 23:18:26,996 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0772
+2026-05-02 23:18:27,001 - model_trainer - INFO - Prepared training data: 78425 samples, 5 features
+2026-05-02 23:18:27,055 - model_trainer - INFO - Prepared training data: 455635 samples, 5 features
+2026-05-02 23:18:27,209 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1799
+2026-05-02 23:18:27,220 - model_trainer - INFO - Prepared training data: 83537 samples, 5 features
+2026-05-02 23:18:27,264 - model_trainer - INFO - Prepared training data: 460260 samples, 5 features
+2026-05-02 23:18:27,424 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1120
+2026-05-02 23:18:27,428 - model_trainer - INFO - Prepared training data: 61584 samples, 5 features
+2026-05-02 23:18:27,465 - model_trainer - INFO - Prepared training data: 446256 samples, 5 features
+2026-05-02 23:18:27,607 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1340
+2026-05-02 23:18:27,613 - model_trainer - INFO - Prepared training data: 81351 samples, 5 features
+2026-05-02 23:18:27,661 - model_trainer - INFO - Prepared training data: 462407 samples, 5 features
+2026-05-02 23:18:27,818 - model_trainer - INFO - Model trained with ridge method, CV R2: -359172437073441193984.0000
+2026-05-02 23:18:27,825 - model_trainer - INFO - Prepared training data: 11609 samples, 5 features
+2026-05-02 23:19:15,440 - model_trainer - INFO - Prepared training data: 478113 samples, 5 features
+2026-05-02 23:19:15,600 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0291
+2026-05-02 23:19:15,605 - model_trainer - INFO - Prepared training data: 92580 samples, 5 features
+2026-05-02 23:19:15,661 - model_trainer - INFO - Prepared training data: 491608 samples, 5 features
+2026-05-02 23:19:15,832 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0182
+2026-05-02 23:19:15,838 - model_trainer - INFO - Prepared training data: 93715 samples, 5 features
+2026-05-02 23:19:15,880 - model_trainer - INFO - Prepared training data: 525486 samples, 5 features
+2026-05-02 23:19:16,063 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0110
+2026-05-02 23:19:16,068 - model_trainer - INFO - Prepared training data: 85875 samples, 5 features
+2026-05-02 23:19:16,110 - model_trainer - INFO - Prepared training data: 518949 samples, 5 features
+2026-05-02 23:19:16,282 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0716
+2026-05-02 23:19:16,286 - model_trainer - INFO - Prepared training data: 69244 samples, 5 features
+2026-05-02 23:19:16,327 - model_trainer - INFO - Prepared training data: 502795 samples, 5 features
+2026-05-02 23:19:16,499 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0862
+2026-05-02 23:19:16,504 - model_trainer - INFO - Prepared training data: 95937 samples, 5 features
+2026-05-02 23:19:16,552 - model_trainer - INFO - Prepared training data: 524660 samples, 5 features
+2026-05-02 23:19:16,726 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0866
+2026-05-02 23:19:16,729 - model_trainer - INFO - Prepared training data: 13081 samples, 5 features
+2026-05-02 23:20:04,144 - model_trainer - INFO - Prepared training data: 526743 samples, 5 features
+2026-05-02 23:20:04,343 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3271
+2026-05-02 23:20:04,352 - model_trainer - INFO - Prepared training data: 96434 samples, 5 features
+2026-05-02 23:20:04,413 - model_trainer - INFO - Prepared training data: 538908 samples, 5 features
+2026-05-02 23:20:04,603 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3486
+2026-05-02 23:20:04,613 - model_trainer - INFO - Prepared training data: 106487 samples, 5 features
+2026-05-02 23:20:04,666 - model_trainer - INFO - Prepared training data: 573996 samples, 5 features
+2026-05-02 23:20:04,855 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.4129
+2026-05-02 23:20:04,865 - model_trainer - INFO - Prepared training data: 98138 samples, 5 features
+2026-05-02 23:20:04,906 - model_trainer - INFO - Prepared training data: 568964 samples, 5 features
+2026-05-02 23:20:05,097 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3340
+2026-05-02 23:20:05,105 - model_trainer - INFO - Prepared training data: 75292 samples, 5 features
+2026-05-02 23:20:05,147 - model_trainer - INFO - Prepared training data: 558452 samples, 5 features
+2026-05-02 23:20:05,326 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.2931
+2026-05-02 23:20:05,332 - model_trainer - INFO - Prepared training data: 104030 samples, 5 features
+2026-05-02 23:20:05,375 - model_trainer - INFO - Prepared training data: 576231 samples, 5 features
+2026-05-02 23:20:05,562 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.2119
+2026-05-02 23:20:05,566 - model_trainer - INFO - Prepared training data: 9451 samples, 5 features
+2026-05-02 23:21:01,775 - model_trainer - INFO - Prepared training data: 569290 samples, 5 features
+2026-05-02 23:21:02,003 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1446
+2026-05-02 23:21:02,008 - model_trainer - INFO - Prepared training data: 103308 samples, 5 features
+2026-05-02 23:21:02,052 - model_trainer - INFO - Prepared training data: 596229 samples, 5 features
+2026-05-02 23:21:02,272 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0416
+2026-05-02 23:21:02,280 - model_trainer - INFO - Prepared training data: 113877 samples, 5 features
+2026-05-02 23:21:02,323 - model_trainer - INFO - Prepared training data: 614391 samples, 5 features
+2026-05-02 23:21:02,523 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0489
+2026-05-02 23:21:02,531 - model_trainer - INFO - Prepared training data: 99393 samples, 5 features
+2026-05-02 23:21:02,576 - model_trainer - INFO - Prepared training data: 603169 samples, 5 features
+2026-05-02 23:21:02,797 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0502
+2026-05-02 23:21:02,803 - model_trainer - INFO - Prepared training data: 84669 samples, 5 features
+2026-05-02 23:21:02,842 - model_trainer - INFO - Prepared training data: 595961 samples, 5 features
+2026-05-02 23:21:03,053 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0841
+2026-05-02 23:21:03,061 - model_trainer - INFO - Prepared training data: 109739 samples, 5 features
+2026-05-02 23:21:03,112 - model_trainer - INFO - Prepared training data: 608604 samples, 5 features
+2026-05-02 23:21:03,345 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1100
+2026-05-02 23:21:03,349 - model_trainer - INFO - Prepared training data: 4972 samples, 5 features
+2026-05-02 23:21:07,216 - model_trainer - INFO - Prepared training data: 588450 samples, 5 features
+2026-05-02 23:21:07,451 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.6132
+2026-05-02 23:21:07,456 - model_trainer - INFO - Prepared training data: 116083 samples, 5 features
+2026-05-02 23:21:07,513 - model_trainer - INFO - Prepared training data: 594227 samples, 5 features
+2026-05-02 23:21:07,720 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5218
+2026-05-02 23:21:07,729 - model_trainer - INFO - Prepared training data: 111187 samples, 5 features
+2026-05-02 23:21:07,773 - model_trainer - INFO - Prepared training data: 630050 samples, 5 features
+2026-05-02 23:21:07,977 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.2133
+2026-05-02 23:21:07,983 - model_trainer - INFO - Prepared training data: 96115 samples, 5 features
+2026-05-02 23:21:08,025 - model_trainer - INFO - Prepared training data: 620573 samples, 5 features
+2026-05-02 23:21:08,219 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5442
+2026-05-02 23:21:08,224 - model_trainer - INFO - Prepared training data: 91061 samples, 5 features
+2026-05-02 23:21:08,281 - model_trainer - INFO - Prepared training data: 610974 samples, 5 features
+2026-05-02 23:21:08,472 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5293
+2026-05-02 23:21:08,478 - model_trainer - INFO - Prepared training data: 106256 samples, 5 features
+2026-05-02 23:21:08,529 - model_trainer - INFO - Prepared training data: 616482 samples, 5 features
+2026-05-02 23:21:08,729 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.4306
+2026-05-02 23:21:08,732 - model_trainer - INFO - Prepared training data: 10097 samples, 5 features
+2026-05-02 23:21:12,710 - model_trainer - INFO - Prepared training data: 597126 samples, 5 features
+2026-05-02 23:21:12,913 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.2862
+2026-05-02 23:21:12,923 - model_trainer - INFO - Prepared training data: 117971 samples, 5 features
+2026-05-02 23:21:12,974 - model_trainer - INFO - Prepared training data: 623593 samples, 5 features
+2026-05-02 23:21:13,164 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3660
+2026-05-02 23:21:13,171 - model_trainer - INFO - Prepared training data: 107852 samples, 5 features
+2026-05-02 23:21:13,242 - model_trainer - INFO - Prepared training data: 639732 samples, 5 features
+2026-05-02 23:21:13,454 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3329
+2026-05-02 23:21:13,466 - model_trainer - INFO - Prepared training data: 113099 samples, 5 features
+2026-05-02 23:21:13,521 - model_trainer - INFO - Prepared training data: 645801 samples, 5 features
+2026-05-02 23:21:13,730 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0606
+2026-05-02 23:21:13,734 - model_trainer - INFO - Prepared training data: 87486 samples, 5 features
+2026-05-02 23:21:13,786 - model_trainer - INFO - Prepared training data: 626037 samples, 5 features
+2026-05-02 23:21:13,982 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0491
+2026-05-02 23:21:13,989 - model_trainer - INFO - Prepared training data: 102916 samples, 5 features
+2026-05-02 23:21:14,042 - model_trainer - INFO - Prepared training data: 631768 samples, 5 features
+2026-05-02 23:21:14,249 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0826
+2026-05-02 23:21:14,254 - model_trainer - INFO - Prepared training data: 15343 samples, 5 features
+2026-05-02 23:57:30,768 - model_trainer - INFO - Prepared training data: 569290 samples, 16 features
+2026-05-02 23:57:32,035 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1376
+2026-05-02 23:57:32,050 - model_trainer - INFO - Prepared training data: 103308 samples, 16 features
+2026-05-02 23:57:32,168 - model_trainer - INFO - Prepared training data: 596229 samples, 16 features
+2026-05-02 23:57:32,911 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0369
+2026-05-02 23:57:32,933 - model_trainer - INFO - Prepared training data: 113877 samples, 16 features
+2026-05-02 23:57:33,082 - model_trainer - INFO - Prepared training data: 614391 samples, 16 features
+2026-05-02 23:57:33,878 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0410
+2026-05-02 23:57:33,892 - model_trainer - INFO - Prepared training data: 99393 samples, 16 features
+2026-05-02 23:57:34,042 - model_trainer - INFO - Prepared training data: 603169 samples, 16 features
+2026-05-02 23:57:34,877 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0518
+2026-05-02 23:57:34,888 - model_trainer - INFO - Prepared training data: 84669 samples, 16 features
+2026-05-02 23:57:34,958 - model_trainer - INFO - Prepared training data: 595961 samples, 16 features
+2026-05-02 23:57:35,529 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0928
+2026-05-02 23:57:35,541 - model_trainer - INFO - Prepared training data: 109739 samples, 16 features
+2026-05-02 23:57:35,615 - model_trainer - INFO - Prepared training data: 608604 samples, 16 features
+2026-05-02 23:57:36,547 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1222
+2026-05-02 23:57:36,895 - model_trainer - INFO - Prepared training data: 4972 samples, 16 features
+2026-05-03 00:11:36,644 - model_trainer - INFO - Prepared training data: 588352 samples, 15 features
+2026-05-03 00:11:37,126 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.6166
+2026-05-03 00:11:37,135 - model_trainer - INFO - Prepared training data: 116066 samples, 15 features
+2026-05-03 00:11:37,207 - model_trainer - INFO - Prepared training data: 594115 samples, 15 features
+2026-05-03 00:11:37,700 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5914
+2026-05-03 00:11:37,712 - model_trainer - INFO - Prepared training data: 111187 samples, 15 features
+2026-05-03 00:11:37,793 - model_trainer - INFO - Prepared training data: 629953 samples, 15 features
+2026-05-03 00:11:38,308 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1947
+2026-05-03 00:11:38,318 - model_trainer - INFO - Prepared training data: 96115 samples, 15 features
+2026-05-03 00:11:38,391 - model_trainer - INFO - Prepared training data: 620497 samples, 15 features
+2026-05-03 00:11:38,805 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5460
+2026-05-03 00:11:38,820 - model_trainer - INFO - Prepared training data: 91061 samples, 15 features
+2026-05-03 00:11:38,938 - model_trainer - INFO - Prepared training data: 610918 samples, 15 features
+2026-05-03 00:11:39,332 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5112
+2026-05-03 00:11:39,348 - model_trainer - INFO - Prepared training data: 106256 samples, 15 features
+2026-05-03 00:11:39,430 - model_trainer - INFO - Prepared training data: 616446 samples, 15 features
+2026-05-03 00:11:39,859 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.4119
+2026-05-03 00:11:39,867 - model_trainer - INFO - Prepared training data: 10097 samples, 15 features
+2026-05-03 00:25:56,106 - model_trainer - INFO - Prepared training data: 597126 samples, 30 features
+2026-05-03 00:25:57,108 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.2887
+2026-05-03 00:25:57,155 - model_trainer - INFO - Prepared training data: 117971 samples, 30 features
+2026-05-03 00:25:57,346 - model_trainer - INFO - Prepared training data: 623593 samples, 30 features
+2026-05-03 00:25:58,325 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3776
+2026-05-03 00:25:58,347 - model_trainer - INFO - Prepared training data: 107852 samples, 30 features
+2026-05-03 00:25:58,482 - model_trainer - INFO - Prepared training data: 639732 samples, 30 features
+2026-05-03 00:25:59,320 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3546
+2026-05-03 00:25:59,347 - model_trainer - INFO - Prepared training data: 113099 samples, 30 features
+2026-05-03 00:25:59,477 - model_trainer - INFO - Prepared training data: 645801 samples, 30 features
+2026-05-03 00:26:00,297 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0599
+2026-05-03 00:26:00,324 - model_trainer - INFO - Prepared training data: 87486 samples, 30 features
+2026-05-03 00:26:00,455 - model_trainer - INFO - Prepared training data: 626037 samples, 30 features
+2026-05-03 00:26:01,131 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0496
+2026-05-03 00:26:01,155 - model_trainer - INFO - Prepared training data: 102916 samples, 30 features
+2026-05-03 00:26:01,290 - model_trainer - INFO - Prepared training data: 631768 samples, 30 features
+2026-05-03 00:26:01,999 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0831
+2026-05-03 00:26:02,018 - model_trainer - INFO - Prepared training data: 15343 samples, 30 features
+2026-05-03 00:31:15,723 - model_trainer - INFO - Prepared training data: 569290 samples, 5 features
+2026-05-03 00:31:15,917 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1446
+2026-05-03 00:31:15,925 - model_trainer - INFO - Prepared training data: 103308 samples, 5 features
+2026-05-03 00:31:15,965 - model_trainer - INFO - Prepared training data: 596229 samples, 5 features
+2026-05-03 00:31:16,144 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0416
+2026-05-03 00:31:16,152 - model_trainer - INFO - Prepared training data: 113877 samples, 5 features
+2026-05-03 00:31:16,194 - model_trainer - INFO - Prepared training data: 614391 samples, 5 features
+2026-05-03 00:31:16,377 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0489
+2026-05-03 00:31:16,385 - model_trainer - INFO - Prepared training data: 99393 samples, 5 features
+2026-05-03 00:31:16,434 - model_trainer - INFO - Prepared training data: 603169 samples, 5 features
+2026-05-03 00:31:16,618 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0502
+2026-05-03 00:31:16,621 - model_trainer - INFO - Prepared training data: 84669 samples, 5 features
+2026-05-03 00:31:16,664 - model_trainer - INFO - Prepared training data: 595961 samples, 5 features
+2026-05-03 00:31:16,865 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0841
+2026-05-03 00:31:16,875 - model_trainer - INFO - Prepared training data: 109739 samples, 5 features
+2026-05-03 00:31:16,941 - model_trainer - INFO - Prepared training data: 608604 samples, 5 features
+2026-05-03 00:31:17,119 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1100
+2026-05-03 00:31:17,124 - model_trainer - INFO - Prepared training data: 4972 samples, 5 features
+2026-05-03 00:36:52,787 - model_trainer - INFO - Prepared training data: 588352 samples, 5 features
+2026-05-03 00:36:52,993 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.6170
+2026-05-03 00:36:52,998 - model_trainer - INFO - Prepared training data: 116066 samples, 5 features
+2026-05-03 00:36:53,053 - model_trainer - INFO - Prepared training data: 594115 samples, 5 features
+2026-05-03 00:36:53,232 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.4735
+2026-05-03 00:36:53,238 - model_trainer - INFO - Prepared training data: 111187 samples, 5 features
+2026-05-03 00:36:53,284 - model_trainer - INFO - Prepared training data: 629953 samples, 5 features
+2026-05-03 00:36:53,499 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.1985
+2026-05-03 00:36:53,511 - model_trainer - INFO - Prepared training data: 96115 samples, 5 features
+2026-05-03 00:36:53,604 - model_trainer - INFO - Prepared training data: 620497 samples, 5 features
+2026-05-03 00:36:53,816 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5409
+2026-05-03 00:36:53,820 - model_trainer - INFO - Prepared training data: 91061 samples, 5 features
+2026-05-03 00:36:53,865 - model_trainer - INFO - Prepared training data: 610918 samples, 5 features
+2026-05-03 00:36:54,062 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.5110
+2026-05-03 00:36:54,071 - model_trainer - INFO - Prepared training data: 106256 samples, 5 features
+2026-05-03 00:36:54,114 - model_trainer - INFO - Prepared training data: 616446 samples, 5 features
+2026-05-03 00:36:54,300 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.4204
+2026-05-03 00:36:54,307 - model_trainer - INFO - Prepared training data: 10097 samples, 5 features
+2026-05-03 00:42:40,045 - model_trainer - INFO - Prepared training data: 597126 samples, 5 features
+2026-05-03 00:42:40,268 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.2861
+2026-05-03 00:42:40,273 - model_trainer - INFO - Prepared training data: 117971 samples, 5 features
+2026-05-03 00:42:40,327 - model_trainer - INFO - Prepared training data: 623593 samples, 5 features
+2026-05-03 00:42:40,543 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3664
+2026-05-03 00:42:40,549 - model_trainer - INFO - Prepared training data: 107852 samples, 5 features
+2026-05-03 00:42:40,607 - model_trainer - INFO - Prepared training data: 639732 samples, 5 features
+2026-05-03 00:42:40,817 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.3452
+2026-05-03 00:42:40,826 - model_trainer - INFO - Prepared training data: 113099 samples, 5 features
+2026-05-03 00:42:40,880 - model_trainer - INFO - Prepared training data: 645801 samples, 5 features
+2026-05-03 00:42:41,097 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0611
+2026-05-03 00:42:41,102 - model_trainer - INFO - Prepared training data: 87486 samples, 5 features
+2026-05-03 00:42:41,144 - model_trainer - INFO - Prepared training data: 626037 samples, 5 features
+2026-05-03 00:42:41,367 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0488
+2026-05-03 00:42:41,375 - model_trainer - INFO - Prepared training data: 102916 samples, 5 features
+2026-05-03 00:42:41,438 - model_trainer - INFO - Prepared training data: 631768 samples, 5 features
+2026-05-03 00:42:41,646 - model_trainer - INFO - Model trained with ridge method, CV R2: -0.0835
+2026-05-03 00:42:41,651 - model_trainer - INFO - Prepared training data: 15343 samples, 5 features

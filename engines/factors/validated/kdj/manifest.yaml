@@ -1,0 +1,16 @@
+name: kdj
+validated: true
+locked: true
+version: 1.0.1
+module: kdj.py
+factors:
+  - k
+  - d
+  - j
+dependencies:
+  - tdx_llv_v1
+  - tdx_hhv_v1
+  - tdx_sma_v1
+description: KDJ随机指标 - 已验证并冻结
+family: momentum
+window_size: 9

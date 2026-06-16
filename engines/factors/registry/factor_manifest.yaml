@@ -1,0 +1,66 @@
+rsi:
+  name: rsi
+  version: 1.0.0
+  validated: true
+  locked: true
+  hash: 275e36054a00fd87f1b153bc21d0b13c0f95b4da7b1646b430c9138fa0cefdef
+  dependencies:
+  - tdx_sma_v1
+  description: "\u76F8\u5BF9\u5F3A\u5F31\u6307\u6807"
+  family: momentum
+  window_size: 24
+  last_updated: '2026-05-09T22:29:07.880528'
+dmi:
+  name: dmi
+  version: 1.0.0
+  validated: true
+  locked: true
+  hash: 4e63aaf653269e8e1b549ee58a1c7b99ddee77a6dd369199bb25352dcec06610
+  dependencies:
+  - tdx_sum_v1
+  - tdx_ma_v1
+  description: "\u8D8B\u5411\u6307\u6807"
+  family: trend
+  window_size: 14
+  last_updated: '2026-05-09T22:29:07.881347'
+macd:
+  name: macd
+  version: 1.0.0
+  validated: true
+  locked: true
+  hash: acd4d77e8202eabb9007c0a4f663e4766bd071c9009d9976ab4c92bdbb71795c
+  dependencies:
+  - tdx_ema_v1
+  description: "\u6307\u6570\u5E73\u6ED1\u5F02\u540C\u79FB\u52A8\u5E73\u5747\u7EBF"
+  family: trend
+  window_size: 26
+  last_updated: '2026-05-09T22:29:07.882672'
+zlcc:
+  name: zlcc
+  version: 1.0.0
+  validated: true
+  locked: true
+  hash: d0e27254927c5560cb15770bc34396f0f21e9d555663a08b71d24c2c00674828
+  dependencies:
+  - tdx_sum_v1
+  description: "\u4E3B\u529B\u7B79\u7801"
+  family: volume
+  window_size: 250
+  last_updated: '2026-05-09T22:29:07.884806'
+dxqr:
+  name: dxqr
+  version: 1.0.1
+  validated: true
+  locked: true
+  hash: c6921bbedf96dd879aca0696c743fb358cd4795231ace57d5d52550d34553f91
+  dependencies:
+  - tdx_sma
+  - tdx_ema
+  - tdx_llv
+  - tdx_hhv
+  - tdx_ref
+  description: "DXQR\u52A8\u91CF\u56E0\u5B50\u7EC4\uFF0C\u5305\u542BQD/SD/ZD/JQD/JSD/JZD\u516D\
+    \u4E2A\u56E0\u5B50"
+  family: momentum
+  window_size: 27
+  last_updated: '2026-05-10T01:44:48.987525'

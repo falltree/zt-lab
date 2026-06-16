@@ -1,0 +1,102 @@
+# Training Configuration
+# 工业级统一训练协议 - trainhub.py 唯一入口
+
+# IC目标 == 训练目标
+# label_rank_bin 由 excess_return_5d 经 qcut(5) 生成
+# IC 计算 excess_return_5d 的 rank correlation，直接衡量排序质量
+ic_target: "excess_return_5d"
+
+# Regime 配置
+# 基于市场代理指数 MA 交叉 + 波动率百分位
+# regime_trend: 0=bear, 1=sideways, 2=bull
+# regime_vol: 0=low_vol, 1=high_vol
+regime:
+  ma_short: 5
+  ma_mid: 20
+  ma_long: 60
+  vol_window: 20
+  vol_percentile_high: 0.6
+
+# 训练模式
+modes:
+  fast:
+    description: "快速训练: 2年数据, 快速IC, 快速WF"
+    daily_start: "2024-01-01"
+    daily_weight: 0.60
+    hybrid_weight: 0.40
+    time_decay_halflife: 60
+    wf_train_months: 12
+    wf_test_months: 3
+    wf_step_months: 3
+    ic_sample_dates: 60
+    feature_budget: 100
+
+  default:
+    description: "默认训练: 5年数据, 完整feature selection, 完整walkforward"
+    daily_start: "2018-01-01"
+    daily_weight: 0.60
+    hybrid_weight: 0.40
+    time_decay_halflife: 90
+    wf_train_months: 18
+    wf_test_months: 3
+    wf_step_months: 1
+    ic_sample_dates: 60
+    feature_budget: 150
+
+  strict:
+    description: "严格训练: 8年数据, 完整验证"
+    daily_start: "2016-01-01"
+    daily_weight: 0.55
+    hybrid_weight: 0.45
+    time_decay_halflife: 90
+    wf_train_months: 24
+    wf_test_months: 3
+    wf_step_months: 1
+    ic_sample_dates: 120
+    feature_budget: 150
+
+  production:
+    description: "生产预测: load best model, predict latest, top20"
+    daily_weight: 0.60
+    hybrid_weight: 0.40
+
+  incremental:
+    description: "增量更新: 最近60天 online update, warm start"
+    incremental_days: 60
+    daily_weight: 0.60
+    hybrid_weight: 0.40
+    time_decay_halflife: 60
+    feature_budget: 150
+
+# LightGBM配置
+lgbm:
+  objective: "lambdarank"
+  metric: "ndcg"
+  boosting_type: "gbdt"
+  learning_rate: 0.03
+  num_leaves: 31
+  max_depth: 5
+  min_data_in_leaf: 100
+  feature_fraction: 0.6
+  bagging_fraction: 0.7
+  bagging_freq: 5
+  lambda_l1: 0.0
+  lambda_l2: 0.1
+  early_stopping_rounds: 30
+  num_boost_round: 500
+
+# WalkForward配置
+walkforward:
+  train_months: 18
+  test_months: 3
+  step_months: 1
+  time_decay_halflife: 90
+  time_decay_floor: 0.2
+
+# 回测配置
+backtest:
+  initial_capital: 1000000
+  commission: 0.0003
+  slippage: 0.001
+  max_position: 20
+  rebalance_freq: "daily"

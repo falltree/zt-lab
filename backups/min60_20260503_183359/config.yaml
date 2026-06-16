@@ -1,0 +1,64 @@
+system:
+  name: "zt-lab"
+  version: "1.0.0"
+  description: "Personal Quantitative Research System"
+
+storage:
+  raw_path: "storage/raw"
+  factors_path: "storage/factors"
+  cs_path: "storage/cs"
+  models_path: "storage/models"
+  cache_size: 10
+  compression: "snappy"
+
+data_source:
+  tdx_path: "/home/falltree/tdxraw"
+  file_pattern: "*.txt"
+  recursive: true
+
+engines:
+  num_processes: 6
+  chunk_size: "256MB"
+  factor_window: 60
+
+trainer:
+  ic_threshold: 0.05
+  t_stat_threshold: 2.0
+  holding_period: 20
+  top_n: 50
+  cv_folds: 5
+  walkforward_steps: 12
+  default_periods:
+    - "daily"
+    - "min60"
+  supported_periods:
+    - "daily"
+    - "min60"
+    - "min30"
+    - "min15"
+    - "weekly"
+  models:
+    - "linear"
+    - "ridge"
+  incremental_window: 5000
+  enable_checkpoint: true
+  auto_cleanup: true
+  keep_latest_files: 5
+
+data:
+  start_date: "2014-01-01"
+  end_date: "2026-04-30"
+  min_stocks: 100
+  exclude_st: true
+
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  log_path: "logs"
+
+adjustment:
+  method: "manual"
+  tushare_token: ""
+  akshare_enabled: true
+  dividend_data_path: "data/dividend_data.csv"
+  default_adjust_type: "forward"

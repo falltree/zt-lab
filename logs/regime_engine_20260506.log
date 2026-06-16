@@ -1,0 +1,39 @@
+2026-05-06 00:34:02,804 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:34:30,942 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:34:30,985 - regime_engine - INFO -   TREND: 483 days (99.6%)
+2026-05-06 00:34:30,985 - regime_engine - INFO -   RANGE: 2 days (0.4%)
+2026-05-06 00:34:30,986 - regime_engine - INFO - Regime distribution: {'TREND': 483, 'RANGE': 2}
+2026-05-06 00:34:31,554 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:34:31,578 - regime_engine - INFO -   TREND: 483 days (99.6%)
+2026-05-06 00:34:31,579 - regime_engine - INFO -   RANGE: 2 days (0.4%)
+2026-05-06 00:34:31,579 - regime_engine - INFO - Regime distribution: {'TREND': 483, 'RANGE': 2}
+2026-05-06 00:36:01,309 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:36:01,335 - regime_engine - INFO -   RANGE: 283 days (58.4%)
+2026-05-06 00:36:01,335 - regime_engine - INFO -   TREND: 160 days (33.0%)
+2026-05-06 00:36:01,335 - regime_engine - INFO -   HIGH_VOL: 42 days (8.7%)
+2026-05-06 00:36:01,335 - regime_engine - INFO - Regime distribution: {'RANGE': 283, 'TREND': 160, 'HIGH_VOL': 42}
+2026-05-06 00:36:02,050 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:36:02,108 - regime_engine - INFO -   RANGE: 283 days (58.4%)
+2026-05-06 00:36:02,108 - regime_engine - INFO -   HIGH_VOL: 42 days (8.7%)
+2026-05-06 00:36:02,108 - regime_engine - INFO -   TREND: 160 days (33.0%)
+2026-05-06 00:36:02,108 - regime_engine - INFO - Regime distribution: {'RANGE': 283, 'HIGH_VOL': 42, 'TREND': 160}
+2026-05-06 00:36:56,151 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:36:56,287 - regime_engine - INFO -   HIGH_VOL: 42 days (8.7%)
+2026-05-06 00:36:56,288 - regime_engine - INFO -   TREND: 160 days (33.0%)
+2026-05-06 00:36:56,288 - regime_engine - INFO -   RANGE: 283 days (58.4%)
+2026-05-06 00:36:56,291 - regime_engine - INFO - Regime distribution: {'HIGH_VOL': 42, 'TREND': 160, 'RANGE': 283}
+2026-05-06 00:38:38,027 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:38:38,056 - regime_engine - INFO -   TREND: 160 days (33.0%)
+2026-05-06 00:38:38,056 - regime_engine - INFO -   HIGH_VOL: 42 days (8.7%)
+2026-05-06 00:38:38,056 - regime_engine - INFO -   RANGE: 283 days (58.4%)
+2026-05-06 00:38:38,056 - regime_engine - INFO - Regime distribution: {'TREND': 160, 'HIGH_VOL': 42, 'RANGE': 283}
+2026-05-06 00:38:38,579 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:38:38,607 - regime_engine - INFO -   TREND: 160 days (33.0%)
+2026-05-06 00:38:38,608 - regime_engine - INFO -   HIGH_VOL: 42 days (8.7%)
+2026-05-06 00:38:38,608 - regime_engine - INFO -   RANGE: 283 days (58.4%)
+2026-05-06 00:38:38,608 - regime_engine - INFO - Regime distribution: {'TREND': 160, 'HIGH_VOL': 42, 'RANGE': 283}
+2026-05-06 00:39:42,824 - regime_engine - INFO - Detecting market regimes...
+2026-05-06 00:39:42,896 - regime_engine - INFO -   HIGH_VOL: 42 days (8.7%)
+2026-05-06 00:39:42,896 - regime_engine - INFO -   RANGE: 283 days (58.4%)
+2026-05-06 00:39:42,896 - regime_engine - INFO -   TREND: 160 days (33.0%)
+2026-05-06 00:39:42,898 - regime_engine - INFO - Regime distribution: {'HIGH_VOL': 42, 'RANGE': 283, 'TREND': 160}

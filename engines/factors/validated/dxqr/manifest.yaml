@@ -1,0 +1,20 @@
+name: dxqr
+validated: true
+locked: true
+version: 1.0.7
+module: dxqr.py
+factors:
+  - qd
+  - sd
+  - zd
+  - jqd
+  - jsd
+  - jzd
+dependencies:
+  - tdx_sma
+  - tdx_ema
+  - tdx_llv
+  - tdx_hhv
+description: 动向期望因子 - 通达信标准实现
+family: momentum
+window_size: 27

@@ -1,0 +1,161 @@
+2026-05-05 03:05:33,702 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 03:05:33,702 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 03:11:00,261 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 03:11:00,261 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 03:52:29,210 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 03:52:29,216 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 04:09:50,980 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 04:09:50,982 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 04:15:50,161 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 04:15:50,165 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 14:43:21,011 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 14:43:21,011 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 14:46:05,045 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 14:46:05,045 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 14:48:43,013 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 14:48:43,013 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 15:18:54,836 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 15:18:54,836 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 15:19:21,390 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 15:19:21,390 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 15:28:01,983 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 15:28:01,983 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 15:31:28,737 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 15:31:28,737 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 15:42:19,301 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 15:42:19,301 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 15:48:17,489 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 15:48:17,489 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 15:57:09,375 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 15:57:09,376 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 16:34:42,131 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 16:34:42,131 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 16:34:42,131 - state_manager - INFO - Status: completed -> loading
+2026-05-05 16:40:13,381 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 16:40:13,381 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 16:40:13,382 - state_manager - INFO - Status: loading -> loading
+2026-05-05 16:42:31,174 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 16:42:31,174 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 16:42:31,174 - state_manager - INFO - Status: loading -> loading
+2026-05-05 16:44:22,129 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 16:44:22,129 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 16:44:22,129 - state_manager - INFO - Status: loading -> loading
+2026-05-05 16:46:22,454 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 16:46:22,455 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 16:46:22,455 - state_manager - INFO - Status: loading -> loading
+2026-05-05 16:48:46,795 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 16:48:46,796 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 16:48:46,796 - state_manager - INFO - Status: loading -> loading
+2026-05-05 17:03:39,020 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:03:39,020 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:03:39,020 - state_manager - INFO - Status: loading -> loading
+2026-05-05 17:04:30,091 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:04:30,094 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:04:30,094 - state_manager - INFO - Status: loading -> loading
+2026-05-05 17:06:13,178 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:06:13,178 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:06:13,178 - state_manager - INFO - Status: loading -> loading
+2026-05-05 17:08:13,909 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:08:13,909 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:08:13,909 - state_manager - INFO - Status: loading -> loading
+2026-05-05 17:10:38,911 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:10:38,911 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:10:38,911 - state_manager - INFO - Status: loading -> loading
+2026-05-05 17:13:22,785 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:13:22,785 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:13:22,785 - state_manager - INFO - Status: loading -> loading
+2026-05-05 17:15:16,224 - state_manager - INFO - Training completed successfully
+2026-05-05 17:25:57,822 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:25:57,822 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:46:41,687 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:46:41,687 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:49:54,647 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:49:54,647 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 17:56:53,602 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 17:56:53,602 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:06:14,691 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:06:14,691 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:06:51,246 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:06:51,246 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:07:59,095 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:07:59,095 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:32:39,462 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:32:39,462 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:33:06,503 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:33:06,503 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:33:30,812 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:33:30,813 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:33:58,702 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:33:58,702 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:34:30,538 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:34:30,538 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:46:32,832 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:46:32,833 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 18:48:11,302 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 18:48:11,302 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 20:51:31,520 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 20:51:31,521 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 21:12:46,673 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 21:12:46,673 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 21:13:43,634 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 21:13:43,635 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 21:16:12,353 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 21:16:12,354 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 21:36:13,068 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 21:36:13,068 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 21:38:44,637 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 21:38:44,637 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 21:53:28,566 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 21:53:28,566 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 21:54:07,957 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 21:54:07,957 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:15:37,389 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:15:37,390 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:15:56,749 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:15:56,749 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:16:12,208 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:16:12,208 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:16:38,171 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:16:38,171 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:17:02,474 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:17:02,475 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:18:09,844 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:18:09,844 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:28:01,420 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:28:01,420 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:28:39,315 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:28:39,316 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:29:16,705 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:29:16,705 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:30:06,719 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:30:06,719 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:30:39,877 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:30:39,877 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:50:43,192 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:50:43,192 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:51:07,675 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:51:07,675 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:51:30,910 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:51:30,910 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:51:56,106 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:51:56,106 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:52:42,588 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:52:42,588 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:53:46,749 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:53:46,749 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 22:55:17,371 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 22:55:17,372 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 23:02:30,252 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 23:02:30,252 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 23:03:55,051 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 23:03:55,051 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 23:06:19,094 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 23:06:19,094 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 23:08:45,756 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 23:08:45,756 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 23:11:30,504 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 23:11:30,504 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 23:13:51,694 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 23:13:51,695 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-05 23:15:57,459 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-05 23:15:57,459 - state_manager - WARNING - Failed to load checkpoint: Ran out of input

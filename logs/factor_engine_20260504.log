@@ -1,0 +1,5 @@
+2026-05-04 03:29:52,353 - factor_engine - INFO - 开始修复因子 202207, 类型: month
+2026-05-04 03:30:02,439 - factor_engine - INFO - 计算所有因子...
+2026-05-04 04:26:07,570 - factor_engine - INFO - 将保存 1 个月份
+2026-05-04 04:26:33,070 - factor_engine - INFO - Saved 394184 records for 2022-07
+2026-05-04 04:26:33,074 - factor_engine - INFO - ✅ 因子修复 202207 完成！成功 1 个月份

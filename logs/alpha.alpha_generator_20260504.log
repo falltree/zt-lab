@@ -1,0 +1,75 @@
+2026-05-04 18:28:54,220 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:28:54,222 - alpha.alpha_generator - INFO - Generating multi-frequency alphas
+2026-05-04 18:28:54,222 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:35:23,830 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:35:23,832 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 18:35:23,832 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:35:23,833 - alpha.alpha_generator - INFO - Plan: 60 single-freq, 0 cross-freq
+2026-05-04 18:35:23,833 - alpha.alpha_generator - INFO - Generating 60 single-frequency alphas
+2026-05-04 18:35:26,560 - alpha.alpha_generator - INFO - Total: 60 valid multi-frequency alphas
+2026-05-04 18:41:35,069 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:41:35,071 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 18:41:35,071 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:41:35,072 - alpha.alpha_generator - INFO - Plan: 60 single-freq, 0 cross-freq
+2026-05-04 18:41:35,072 - alpha.alpha_generator - INFO - Generating 60 single-frequency alphas
+2026-05-04 18:41:38,203 - alpha.alpha_generator - INFO - Total: 60 valid multi-frequency alphas
+2026-05-04 18:48:08,164 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:48:08,166 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 18:48:08,166 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:48:08,167 - alpha.alpha_generator - INFO - Plan: 60 single-freq, 0 cross-freq
+2026-05-04 18:48:08,167 - alpha.alpha_generator - INFO - Generating 60 single-frequency alphas
+2026-05-04 18:48:11,228 - alpha.alpha_generator - INFO - Total: 60 valid multi-frequency alphas
+2026-05-04 18:54:41,215 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:54:41,217 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 18:54:41,217 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 18:54:41,218 - alpha.alpha_generator - INFO - Plan: 60 single-freq, 0 cross-freq
+2026-05-04 18:54:41,218 - alpha.alpha_generator - INFO - Generating 60 single-frequency alphas
+2026-05-04 18:54:44,215 - alpha.alpha_generator - INFO - Total: 60 valid multi-frequency alphas
+2026-05-04 19:00:36,275 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 19:00:36,285 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 19:00:36,285 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 19:00:36,289 - alpha.alpha_generator - INFO - Plan: 60 single-freq, 0 cross-freq
+2026-05-04 19:00:36,293 - alpha.alpha_generator - INFO - Generating 60 single-frequency alphas
+2026-05-04 19:00:39,693 - alpha.alpha_generator - INFO - Total: 60 valid multi-frequency alphas
+2026-05-04 19:06:49,501 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 19:06:49,503 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 19:06:49,503 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 19:06:49,503 - alpha.alpha_generator - INFO - Plan: 60 single-freq, 0 cross-freq
+2026-05-04 19:06:49,504 - alpha.alpha_generator - INFO - Generating 60 single-frequency alphas
+2026-05-04 19:06:52,466 - alpha.alpha_generator - INFO - Total: 60 valid multi-frequency alphas
+2026-05-04 19:12:41,649 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 19:12:41,650 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 19:12:41,650 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 19:12:41,650 - alpha.alpha_generator - INFO - Plan: 60 single-freq, 0 cross-freq
+2026-05-04 19:12:41,650 - alpha.alpha_generator - INFO - Generating 60 single-frequency alphas
+2026-05-04 19:12:47,040 - alpha.alpha_generator - INFO - Total: 60 valid multi-frequency alphas
+2026-05-04 19:18:45,935 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 19:18:45,938 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 19:18:45,938 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 19:18:45,940 - alpha.alpha_generator - INFO - Plan: 60 single-freq, 0 cross-freq
+2026-05-04 19:18:45,940 - alpha.alpha_generator - INFO - Generating 60 single-frequency alphas
+2026-05-04 19:18:49,021 - alpha.alpha_generator - INFO - Total: 60 valid multi-frequency alphas
+2026-05-04 21:03:14,540 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 21:03:14,542 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 21:03:14,542 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 21:03:14,542 - alpha.alpha_generator - INFO - Plan: 40 single-freq, 0 cross-freq
+2026-05-04 21:03:14,542 - alpha.alpha_generator - INFO - Generating 40 single-frequency alphas
+2026-05-04 21:03:15,850 - alpha.alpha_generator - INFO - Total: 40 valid multi-frequency alphas
+2026-05-04 21:37:38,306 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 21:37:38,308 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 21:37:38,308 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 21:37:38,309 - alpha.alpha_generator - INFO - Plan: 40 single-freq, 0 cross-freq
+2026-05-04 21:37:38,309 - alpha.alpha_generator - INFO - Generating 40 single-frequency alphas
+2026-05-04 21:37:38,944 - alpha.alpha_generator - INFO - Total: 40 valid multi-frequency alphas
+2026-05-04 21:54:54,750 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 21:54:54,752 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 21:54:54,752 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 21:54:54,754 - alpha.alpha_generator - INFO - Plan: 40 single-freq, 0 cross-freq
+2026-05-04 21:54:54,754 - alpha.alpha_generator - INFO - Generating 40 single-frequency alphas
+2026-05-04 21:54:55,433 - alpha.alpha_generator - INFO - Total: 40 valid multi-frequency alphas
+2026-05-04 22:02:27,182 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 22:02:27,183 - alpha.alpha_generator - INFO - Generating multi-frequency alphas (Polars)
+2026-05-04 22:02:27,183 - alpha.alpha_generator - INFO - ================================================================================
+2026-05-04 22:02:27,184 - alpha.alpha_generator - INFO - Plan: 40 single-freq, 0 cross-freq
+2026-05-04 22:02:27,184 - alpha.alpha_generator - INFO - Generating 40 single-frequency alphas
+2026-05-04 22:02:27,775 - alpha.alpha_generator - INFO - Total: 40 valid multi-frequency alphas

@@ -1,0 +1,40 @@
+# Paths Configuration
+# 路径配置
+
+# 通达信原始数据路径
+tdx_raw:
+  daily: "/home/falltree/tdxraw/daily"
+  min5: "/home/falltree/tdxraw/5min"
+
+# 存储路径
+storage:
+  raw:
+    daily: "storage/raw/daily"
+    min60: "storage/raw/min60"
+  factor:
+    daily: "storage/factors/daily"
+    min60: "storage/factors/min60"
+  cs:
+    daily: "storage/cs/daily"
+    min60: "storage/cs/min60"
+  models:
+    checkpoints: "storage/models/checkpoints"
+    production: "storage/models/production"
+    archive: "storage/models/archive"
+  predictions:
+    latest: "storage/predictions/latest"
+    archive: "storage/predictions/archive"
+    top20: "storage/predictions/top20"
+  backtest: "storage/backtest"
+  snapshots: "storage/snapshots"
+  cache: "storage/cache"
+  meta: "storage/meta"
+
+# 日志路径
+logs:
+  datahub: "logs/datahub"
+  trainhub: "logs/trainhub"
+  update: "logs/update"
+  rebuild: "logs/rebuild"
+  predict: "logs/predict"
+  errors: "logs/errors"

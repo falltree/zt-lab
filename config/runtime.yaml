@@ -1,0 +1,28 @@
+# Runtime Configuration
+# 运行时配置
+
+version: "1.0.0"
+
+# 环境
+environment: "production"
+
+# 是否启用调试模式
+debug: false
+
+# 默认频率
+default_frequency: "daily"
+
+# 支持的频率
+supported_frequencies:
+  - "daily"
+  - "min60"
+
+# 并行处理配置
+parallel:
+  enabled: true
+  max_workers: 4
+
+# 缓存配置
+cache:
+  enabled: true
+  ttl_days: 7

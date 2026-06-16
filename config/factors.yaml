@@ -1,0 +1,74 @@
+# Factors Configuration
+# 因子配置
+
+# 启用的因子族
+enabled_families:
+  - "trend"
+  - "momentum"
+  - "volatility"
+  - "volume"
+  - "breakout"
+  - "reversion"
+
+# 因子族配置
+families:
+  trend:
+    description: "趋势因子族"
+    factors:
+      - "ma5"
+      - "ma10"
+      - "ma20"
+      - "ma60"
+      - "adx"
+      - "trend_strength"
+  
+  momentum:
+    description: "动量因子族"
+    factors:
+      - "mom5"
+      - "mom10"
+      - "mom20"
+      - "mom60"
+      - "roc"
+  
+  volatility:
+    description: "波动因子族"
+    factors:
+      - "std5"
+      - "std10"
+      - "std20"
+      - "std60"
+      - "atr"
+      - "bb_width"
+  
+  volume:
+    description: "成交量因子族"
+    factors:
+      - "vol5"
+      - "vol10"
+      - "vol20"
+      - "vol60"
+      - "obv"
+      - "vwap"
+  
+  breakout:
+    description: "突破因子族"
+    factors:
+      - "breakout_high"
+      - "breakout_low"
+      - "donchian"
+  
+  reversion:
+    description: "反转因子族"
+    factors:
+      - "rsi"
+      - "kdj_k"
+      - "kdj_d"
+      - "macd"
+      - "bias"
+
+# 因子验证配置
+validation:
+  ic_threshold: 0.02
+  icir_threshold: 0.3
+  min_data_points: 252

@@ -1,0 +1,183 @@
+2026-05-02 18:05:41,055 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:05:41,055 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:05:41,055 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:05:41,055 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:05:42,123 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:08:37,190 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:08:37,191 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:08:37,191 - alpha_engineering - INFO -   trend: 3个因子
+2026-05-02 18:08:37,191 - alpha_engineering - INFO -   reversal: 4个因子
+2026-05-02 18:08:37,191 - alpha_engineering - INFO -   volatility: 1个因子
+2026-05-02 18:08:37,191 - alpha_engineering - INFO -   liquidity: 1个因子
+2026-05-02 18:08:37,191 - alpha_engineering - INFO -   momentum: 1个因子
+2026-05-02 18:08:37,191 - alpha_engineering - INFO -   other: 5个因子
+2026-05-02 18:08:37,191 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:09:34,850 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:09:34,850 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:09:34,850 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:09:34,850 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:09:35,346 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:12:31,608 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:12:31,608 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:12:31,608 - alpha_engineering - INFO -   trend: 3个因子
+2026-05-02 18:12:31,608 - alpha_engineering - INFO -   reversal: 4个因子
+2026-05-02 18:12:31,608 - alpha_engineering - INFO -   volatility: 1个因子
+2026-05-02 18:12:31,608 - alpha_engineering - INFO -   liquidity: 1个因子
+2026-05-02 18:12:31,608 - alpha_engineering - INFO -   momentum: 1个因子
+2026-05-02 18:12:31,608 - alpha_engineering - INFO -   other: 5个因子
+2026-05-02 18:12:31,608 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:13:00,013 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:13:00,013 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:13:00,013 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:13:00,057 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:13:00,530 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:15:56,750 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:15:56,750 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:15:56,750 - alpha_engineering - INFO -   trend: 3个因子
+2026-05-02 18:15:56,750 - alpha_engineering - INFO -   reversal: 4个因子
+2026-05-02 18:15:56,750 - alpha_engineering - INFO -   volatility: 1个因子
+2026-05-02 18:15:56,750 - alpha_engineering - INFO -   liquidity: 1个因子
+2026-05-02 18:15:56,750 - alpha_engineering - INFO -   momentum: 1个因子
+2026-05-02 18:15:56,750 - alpha_engineering - INFO -   other: 5个因子
+2026-05-02 18:15:56,750 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:17:35,438 - alpha_engineering - INFO - 滚动IC筛选: 15 → 1
+2026-05-02 18:17:35,438 - alpha_engineering - INFO - 
+[Step 5/5] IC加权组合...
+2026-05-02 18:17:40,338 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:17:40,339 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:17:40,339 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:17:40,378 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:17:40,906 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:20:52,296 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:20:52,296 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:20:52,297 - alpha_engineering - INFO -   trend: 2个因子
+2026-05-02 18:20:52,297 - alpha_engineering - INFO -   reversal: 3个因子
+2026-05-02 18:20:52,297 - alpha_engineering - INFO -   volatility: 3个因子
+2026-05-02 18:20:52,297 - alpha_engineering - INFO -   liquidity: 1个因子
+2026-05-02 18:20:52,297 - alpha_engineering - INFO -   momentum: 1个因子
+2026-05-02 18:20:52,297 - alpha_engineering - INFO -   other: 5个因子
+2026-05-02 18:20:52,297 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:22:36,413 - alpha_engineering - INFO - 滚动IC筛选: 15 → 13
+2026-05-02 18:22:36,413 - alpha_engineering - INFO - 
+[Step 5/5] IC加权组合...
+2026-05-02 18:22:43,591 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:22:43,591 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:22:43,591 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:22:43,631 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:22:44,268 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:25:54,195 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:25:54,196 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:25:54,196 - alpha_engineering - INFO -   trend: 2个因子
+2026-05-02 18:25:54,196 - alpha_engineering - INFO -   reversal: 5个因子
+2026-05-02 18:25:54,196 - alpha_engineering - INFO -   volatility: 2个因子
+2026-05-02 18:25:54,196 - alpha_engineering - INFO -   liquidity: 1个因子
+2026-05-02 18:25:54,196 - alpha_engineering - INFO -   momentum: 1个因子
+2026-05-02 18:25:54,196 - alpha_engineering - INFO -   other: 4个因子
+2026-05-02 18:25:54,196 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:27:46,427 - alpha_engineering - INFO - 滚动IC筛选: 15 → 6
+2026-05-02 18:27:46,427 - alpha_engineering - INFO - 
+[Step 5/5] IC加权组合...
+2026-05-02 18:27:54,739 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:27:54,739 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:27:54,740 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:27:54,787 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:27:55,547 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:31:33,352 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:31:33,352 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:31:33,352 - alpha_engineering - INFO -   trend: 5个因子
+2026-05-02 18:31:33,352 - alpha_engineering - INFO -   reversal: 2个因子
+2026-05-02 18:31:33,352 - alpha_engineering - INFO -   volatility: 1个因子
+2026-05-02 18:31:33,352 - alpha_engineering - INFO -   liquidity: 2个因子
+2026-05-02 18:31:33,352 - alpha_engineering - INFO -   pressure: 1个因子
+2026-05-02 18:31:33,352 - alpha_engineering - INFO -   other: 4个因子
+2026-05-02 18:31:33,352 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:33:40,631 - alpha_engineering - INFO - 滚动IC筛选: 15 → 13
+2026-05-02 18:33:40,631 - alpha_engineering - INFO - 
+[Step 5/5] IC加权组合...
+2026-05-02 18:33:51,534 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:33:51,534 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:33:51,534 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:33:51,591 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:33:52,442 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:37:51,977 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:37:51,977 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:37:51,977 - alpha_engineering - INFO -   trend: 2个因子
+2026-05-02 18:37:51,977 - alpha_engineering - INFO -   reversal: 3个因子
+2026-05-02 18:37:51,977 - alpha_engineering - INFO -   volatility: 1个因子
+2026-05-02 18:37:51,977 - alpha_engineering - INFO -   liquidity: 3个因子
+2026-05-02 18:37:51,977 - alpha_engineering - INFO -   pressure: 1个因子
+2026-05-02 18:37:51,977 - alpha_engineering - INFO -   other: 5个因子
+2026-05-02 18:37:51,977 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:40:14,236 - alpha_engineering - INFO - 滚动IC筛选: 15 → 2
+2026-05-02 18:40:14,236 - alpha_engineering - INFO - 
+[Step 5/5] IC加权组合...
+2026-05-02 18:40:21,409 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:40:21,409 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:40:21,409 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:40:21,469 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:40:22,341 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:44:45,211 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:44:45,212 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:44:45,212 - alpha_engineering - INFO -   trend: 4个因子
+2026-05-02 18:44:45,212 - alpha_engineering - INFO -   reversal: 2个因子
+2026-05-02 18:44:45,212 - alpha_engineering - INFO -   liquidity: 2个因子
+2026-05-02 18:44:45,212 - alpha_engineering - INFO -   momentum: 2个因子
+2026-05-02 18:44:45,212 - alpha_engineering - INFO -   pressure: 1个因子
+2026-05-02 18:44:45,212 - alpha_engineering - INFO -   other: 4个因子
+2026-05-02 18:44:45,212 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:47:19,783 - alpha_engineering - INFO - 滚动IC筛选: 15 → 5
+2026-05-02 18:47:19,783 - alpha_engineering - INFO - 
+[Step 5/5] IC加权组合...
+2026-05-02 18:47:28,974 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:47:28,974 - alpha_engineering - INFO - Alpha Engineering Pipeline v3
+2026-05-02 18:47:28,974 - alpha_engineering - INFO - ================================================================================
+2026-05-02 18:47:29,033 - alpha_engineering - INFO - 
+[Step 1/5] 因子预处理...
+2026-05-02 18:47:29,960 - alpha_engineering - INFO - 
+[Step 2/5] 因子去冗余...
+2026-05-02 18:52:21,992 - alpha_engineering - INFO - 聚类去冗余: 46 → 15
+2026-05-02 18:52:21,992 - alpha_engineering - INFO - 
+[Step 3/5] 因子分层...
+2026-05-02 18:52:21,992 - alpha_engineering - INFO -   trend: 4个因子
+2026-05-02 18:52:21,992 - alpha_engineering - INFO -   reversal: 2个因子
+2026-05-02 18:52:21,992 - alpha_engineering - INFO -   volatility: 3个因子
+2026-05-02 18:52:21,992 - alpha_engineering - INFO -   liquidity: 2个因子
+2026-05-02 18:52:21,992 - alpha_engineering - INFO -   momentum: 1个因子
+2026-05-02 18:52:21,992 - alpha_engineering - INFO -   other: 3个因子
+2026-05-02 18:52:21,992 - alpha_engineering - INFO - 
+[Step 4/5] 滚动IC筛选...
+2026-05-02 18:55:01,029 - alpha_engineering - INFO - 滚动IC筛选: 15 → 7
+2026-05-02 18:55:01,029 - alpha_engineering - INFO - 
+[Step 5/5] IC加权组合...

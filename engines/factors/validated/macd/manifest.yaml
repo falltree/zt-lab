@@ -1,0 +1,14 @@
+name: macd
+validated: true
+locked: true
+version: 1.0.1
+module: macd.py
+factors:
+  - dif
+  - dea
+  - macd
+dependencies:
+  - tdx_ema_v1
+description: MACD指标 - 已验证并冻结
+family: trend
+window_size: 26

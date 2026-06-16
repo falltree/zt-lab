@@ -1,0 +1,71 @@
+2026-05-06 02:43:37,465 - alpha_audit - INFO - ============================================================
+2026-05-06 02:43:37,465 - alpha_audit - INFO - Starting audit with MULTI-ROUND combo evaluation...
+2026-05-06 02:43:37,465 - alpha_audit - INFO - ============================================================
+2026-05-06 02:43:37,465 - alpha_audit - INFO - Loose pre-filter: keeping top 100 alphas...
+2026-05-06 02:44:39,918 - alpha_audit - INFO - ============================================================
+2026-05-06 02:44:39,918 - alpha_audit - INFO - Starting audit with MULTI-ROUND combo evaluation...
+2026-05-06 02:44:39,918 - alpha_audit - INFO - ============================================================
+2026-05-06 02:44:39,918 - alpha_audit - INFO - Loose pre-filter: keeping top 100 alphas...
+2026-05-06 02:44:39,922 - alpha_audit - INFO - After loose filter: 7 alphas
+2026-05-06 02:44:39,922 - alpha_audit - INFO - Step 0: After loose filter: 7 alphas
+2026-05-06 02:44:39,922 - alpha_audit - INFO - 
+--- Round 1: Top 20 by IC_IR ---
+2026-05-06 02:44:39,925 - alpha_audit - INFO - Evaluating combo of 7 alphas...
+2026-05-06 02:44:39,980 - alpha_audit - INFO - Combo evaluation: IC=0.0191, IR=0.2274, PosRate=58.4%, Pass=False
+2026-05-06 02:44:39,980 - alpha_audit - INFO - 
+--- Round 2: Top 30 by IC_IR ---
+2026-05-06 02:44:39,981 - alpha_audit - INFO - Evaluating combo of 7 alphas...
+2026-05-06 02:44:40,030 - alpha_audit - INFO - Combo evaluation: IC=0.0191, IR=0.2274, PosRate=58.4%, Pass=False
+2026-05-06 02:44:40,030 - alpha_audit - INFO - 
+--- Round 3: Top 10 by IC_IR ---
+2026-05-06 02:44:40,030 - alpha_audit - INFO - Evaluating combo of 7 alphas...
+2026-05-06 02:44:40,076 - alpha_audit - INFO - Combo evaluation: IC=0.0191, IR=0.2274, PosRate=58.4%, Pass=False
+2026-05-06 02:44:40,076 - alpha_audit - INFO - 
+--- Round 4: Top 20 by IC_mean ---
+2026-05-06 02:44:40,076 - alpha_audit - INFO - Evaluating combo of 7 alphas...
+2026-05-06 02:44:40,123 - alpha_audit - INFO - Combo evaluation: IC=0.0191, IR=0.2274, PosRate=58.4%, Pass=False
+2026-05-06 02:44:40,123 - alpha_audit - INFO - 
+--- Round 5: Top 15 by IC_IR ---
+2026-05-06 02:44:40,124 - alpha_audit - INFO - Evaluating combo of 7 alphas...
+2026-05-06 02:44:40,171 - alpha_audit - INFO - Combo evaluation: IC=0.0191, IR=0.2274, PosRate=58.4%, Pass=False
+2026-05-06 02:44:40,172 - alpha_audit - WARNING - 
+❌ All rounds failed. Returning top 10 alphas for manual review.
+2026-05-06 02:50:39,091 - alpha_audit - INFO - ============================================================
+2026-05-06 02:50:39,092 - alpha_audit - INFO - Starting audit with MULTI-ROUND combo evaluation...
+2026-05-06 02:50:39,092 - alpha_audit - INFO - ============================================================
+2026-05-06 02:50:39,092 - alpha_audit - INFO - Loose pre-filter: keeping top 100 alphas...
+2026-05-06 02:50:39,093 - alpha_audit - INFO - After loose filter: 6 alphas
+2026-05-06 02:50:39,094 - alpha_audit - INFO - Step 0: After loose filter: 6 alphas
+2026-05-06 02:50:39,094 - alpha_audit - INFO - 
+--- Round 1: Top 20 by IC_IR ---
+2026-05-06 02:50:39,095 - alpha_audit - INFO - Evaluating combo of 6 alphas...
+2026-05-06 02:50:39,123 - alpha_audit - INFO - Combo evaluation: IC=0.0547, IR=1.0722, PosRate=85.7%, Pass=True
+2026-05-06 02:50:39,124 - alpha_audit - INFO - ✅ Round 1 passed!
+2026-05-06 02:50:39,128 - alpha_audit - INFO - 
+✅ Final selection: 6 alphas using strategy: top20_by_ic_ir
+2026-05-06 03:02:57,738 - alpha_audit - INFO - ============================================================
+2026-05-06 03:02:57,738 - alpha_audit - INFO - Starting audit with MULTI-ROUND combo evaluation...
+2026-05-06 03:02:57,739 - alpha_audit - INFO - ============================================================
+2026-05-06 03:02:57,739 - alpha_audit - INFO - Loose pre-filter: keeping top 100 alphas...
+2026-05-06 03:02:57,739 - alpha_audit - INFO - After loose filter: 6 alphas
+2026-05-06 03:02:57,739 - alpha_audit - INFO - Step 0: After loose filter: 6 alphas
+2026-05-06 03:02:57,740 - alpha_audit - INFO - 
+--- Round 1: Top 20 by IC_IR ---
+2026-05-06 03:02:57,740 - alpha_audit - INFO - Evaluating combo of 6 alphas...
+2026-05-06 03:02:57,773 - alpha_audit - INFO - Combo evaluation: IC=0.0547, IR=1.0722, PosRate=85.7%, Pass=True
+2026-05-06 03:02:57,773 - alpha_audit - INFO - ✅ Round 1 passed!
+2026-05-06 03:02:57,774 - alpha_audit - INFO - 
+✅ Final selection: 6 alphas using strategy: top20_by_ic_ir
+2026-05-06 03:14:09,869 - alpha_audit - INFO - ============================================================
+2026-05-06 03:14:09,869 - alpha_audit - INFO - Starting audit with MULTI-ROUND combo evaluation...
+2026-05-06 03:14:09,869 - alpha_audit - INFO - ============================================================
+2026-05-06 03:14:09,869 - alpha_audit - INFO - Loose pre-filter: keeping top 100 alphas...
+2026-05-06 03:14:09,869 - alpha_audit - INFO - After loose filter: 6 alphas
+2026-05-06 03:14:09,869 - alpha_audit - INFO - Step 0: After loose filter: 6 alphas
+2026-05-06 03:14:09,869 - alpha_audit - INFO - 
+--- Round 1: Top 20 by IC_IR ---
+2026-05-06 03:14:09,869 - alpha_audit - INFO - Evaluating combo of 6 alphas...
+2026-05-06 03:14:09,899 - alpha_audit - INFO - Combo evaluation: IC=0.0547, IR=1.0722, PosRate=85.7%, Pass=True
+2026-05-06 03:14:09,899 - alpha_audit - INFO - ✅ Round 1 passed!
+2026-05-06 03:14:09,900 - alpha_audit - INFO - 
+✅ Final selection: 6 alphas using strategy: top20_by_ic_ir

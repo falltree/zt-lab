@@ -1,0 +1,41 @@
+# Regimes Configuration
+# 市场状态配置
+
+# 市场状态定义
+regimes:
+  - name: "trending_up"
+    description: "上升趋势"
+    conditions:
+      - "ma20 > ma60"
+      - "price > ma20"
+      - "adx > 25"
+  
+  - name: "trending_down"
+    description: "下降趋势"
+    conditions:
+      - "ma20 < ma60"
+      - "price < ma20"
+      - "adx > 25"
+  
+  - name: "ranging"
+    description: "震荡市场"
+    conditions:
+      - "adx < 20"
+      - "bb_width < 0.02"
+  
+  - name: "high_volatility"
+    description: "高波动市场"
+    conditions:
+      - "std20 > 2 * std20_mean"
+      - "atr > atr_mean"
+  
+  - name: "low_volatility"
+    description: "低波动市场"
+    conditions:
+      - "std20 < 0.5 * std20_mean"
+      - "atr < 0.5 * atr_mean"
+
+# 状态识别配置
+detection:
+  lookback_days: 60
+  smooth_window: 5

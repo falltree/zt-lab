@@ -1,0 +1,15 @@
+name: rsi
+validated: true
+locked: true
+version: 2.0.0
+module: rsi.py
+factors:
+  - rsi1
+  - rsi2
+  - rsi3
+dependencies:
+  - tdx_sma
+  - tdx_ref
+description: "RSI相对强弱指标 - V2: 修正为通达信原始公式SMA(up)/SMA(abs)*100"
+family: momentum
+window_size: 24

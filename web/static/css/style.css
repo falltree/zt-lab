@@ -1,0 +1,140 @@
+/* 量化选股系统 - 样式 */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    min-height: 100vh;
+    color: #e2e8f0;
+    font-size: 15px;
+}
+
+.container { max-width: 1600px; margin: 0 auto; padding: 16px; }
+
+/* Header */
+.header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 16px; padding: 18px 28px;
+    background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%);
+    border-radius: 12px; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.5);
+}
+.header h1 { font-size: 28px; font-weight: 700; color: #f1f5f9; }
+.header-right { display: flex; gap: 12px; align-items: center; }
+.current-date { font-size: 18px; font-weight: 600; padding: 10px 18px; background: rgba(15,23,42,0.3); border-radius: 8px; color: #93c5fd; }
+.regime-badge { font-size: 15px; font-weight: 600; padding: 8px 16px; border-radius: 6px; background: #334155; color: #fbbf24; }
+
+/* Nav Tabs */
+.nav-tabs { display: flex; gap: 4px; margin-bottom: 16px; }
+.tab-btn {
+    background: #334155; border: none; color: #94a3b8; padding: 10px 24px;
+    border-radius: 8px 8px 0 0; cursor: pointer; font-size: 16px; font-weight: 500;
+    transition: all 0.2s;
+}
+.tab-btn:hover { background: #475569; color: #f1f5f9; }
+.tab-btn.active { background: #1e293b; color: #3b82f6; border-bottom: 2px solid #3b82f6; }
+
+/* Main Layout */
+.main-content { display: flex; gap: 16px; }
+.sidebar { width: 260px; flex-shrink: 0; }
+.content { flex: 1; min-width: 0; }
+
+/* Tab Panels */
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* Calendar */
+.calendar-card { background: #1e293b; border-radius: 12px; padding: 16px; box-shadow: 0 8px 20px rgba(15,23,42,0.5); }
+.calendar-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.nav-btn { background: #334155; border: none; color: #94a3b8; width: 34px; height: 34px; border-radius: 6px; cursor: pointer; font-size: 16px; transition: all 0.2s; }
+.nav-btn:hover { background: #475569; color: #f1f5f9; }
+.month-nav-buttons { display: flex; gap: 4px; }
+.month-btn { background: #334155; border: none; color: #94a3b8; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; }
+.month-btn:hover { background: #475569; color: #f1f5f9; }
+.month-btn.active { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; }
+.current-month-year { text-align: center; margin-bottom: 10px; }
+.current-month-year h2 { font-size: 17px; color: #f1f5f9; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.calendar-day { padding: 5px; text-align: center; font-weight: 600; color: #64748b; font-size: 13px; }
+.calendar-date { padding: 7px 2px; text-align: center; background: #334155; border-radius: 6px; cursor: pointer; transition: all 0.15s; font-weight: 500; color: #cbd5e1; font-size: 14px; }
+.calendar-date:hover { background: #475569; transform: translateY(-1px); }
+.calendar-date.other-month { color: #475569; background: #1e293b; }
+.calendar-date.has-data { background: linear-gradient(135deg, #059669, #10b981); color: white; font-weight: 700; }
+.calendar-date.has-data:hover { background: linear-gradient(135deg, #047857, #059669); box-shadow: 0 3px 8px rgba(16,185,129,0.4); }
+.calendar-date.selected { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; box-shadow: 0 3px 8px rgba(59,130,246,0.5); }
+.calendar-date.today { border: 2px solid #f59e0b; }
+
+/* Quick Stats */
+.stats-card { margin-top: 12px; background: #1e293b; border-radius: 12px; padding: 16px; box-shadow: 0 8px 20px rgba(15,23,42,0.5); }
+.stat-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #334155; }
+.stat-item:last-child { border-bottom: none; }
+.stat-label { color: #94a3b8; font-size: 14px; }
+.stat-value { color: #f1f5f9; font-size: 15px; font-weight: 600; }
+
+/* Stock Table */
+.stock-table-card { background: #1e293b; border-radius: 12px; padding: 20px; box-shadow: 0 8px 20px rgba(15,23,42,0.5); height: calc(100vh - 220px); display: flex; flex-direction: column; min-height: 500px; }
+.table-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #334155; }
+.table-header-left { display: flex; align-items: center; gap: 16px; }
+.table-header h3 { font-size: 20px; color: #f1f5f9; }
+.table-meta { font-size: 14px; color: #64748b; }
+.champion-info { font-size: 12px; color: #94a3b8; }
+
+/* Sub-tabs (Alpha/Evolve) */
+.sub-tabs { display: flex; gap: 2px; background: #334155; border-radius: 8px; padding: 3px; }
+.sub-tab-btn {
+    background: transparent; border: none; color: #94a3b8; padding: 6px 16px;
+    border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500;
+    transition: all 0.2s;
+}
+.sub-tab-btn:hover { color: #f1f5f9; background: rgba(59,130,246,0.1); }
+.sub-tab-btn.active { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; font-weight: 600; }
+
+/* Sub-tab panels */
+.subtab-panel { display: none; }
+.subtab-panel.active { display: block; }
+.table-container { flex: 1; overflow: auto; }
+.stock-table { width: 100%; border-collapse: collapse; }
+.stock-table thead { position: sticky; top: 0; background: #1e293b; z-index: 10; }
+.stock-table th { padding: 12px 10px; text-align: left; background: #334155; color: #cbd5e1; font-weight: 600; font-size: 14px; letter-spacing: 0.5px; }
+.stock-table td { padding: 12px 10px; border-bottom: 1px solid #334155; color: #e2e8f0; font-size: 15px; }
+.stock-table tbody tr { transition: background 0.15s; }
+.stock-table tbody tr:hover { background: #334155; }
+.stock-table td:first-child { font-weight: 700; }
+.stock-table tr:nth-child(1) td:first-child { color: #fbbf24; }
+.stock-table tr:nth-child(2) td:first-child { color: #d1d5db; }
+.stock-table tr:nth-child(3) td:first-child { color: #f97316; }
+.pnl-positive { color: #ef4444; }
+.pnl-negative { color: #16a34a; }
+.empty-state { text-align: center; padding: 40px 20px !important; color: #64748b; font-size: 16px; }
+
+/* Dashboard Grid */
+.dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.dash-card { background: #1e293b; border-radius: 12px; padding: 20px; box-shadow: 0 8px 20px rgba(15,23,42,0.5); }
+.dash-card h4 { font-size: 16px; color: #93c5fd; margin-bottom: 14px; letter-spacing: 0.5px; }
+.dash-content { font-size: 15px; color: #e2e8f0; line-height: 2; }
+.dash-content .label { color: #94a3b8; }
+.dash-content .value { color: #f1f5f9; font-weight: 600; }
+
+/* Diagnostics */
+.diag-card, .regime-card, .model-card { background: #1e293b; border-radius: 12px; padding: 24px; box-shadow: 0 8px 20px rgba(15,23,42,0.5); min-height: 400px; }
+.diag-card h3, .regime-card h3, .model-card h3 { font-size: 20px; color: #f1f5f9; margin-bottom: 20px; }
+.diag-content, .regime-content, .model-content { font-size: 15px; color: #e2e8f0; line-height: 2; }
+
+/* Distribution bars */
+.dist-bar-container { margin: 10px 0; }
+.dist-bar-label { display: flex; justify-content: space-between; font-size: 14px; color: #94a3b8; margin-bottom: 4px; }
+.dist-bar { height: 10px; background: #334155; border-radius: 4px; overflow: hidden; }
+.dist-bar-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
+.dist-bar-fill.green { background: linear-gradient(90deg, #059669, #10b981); }
+.dist-bar-fill.blue { background: linear-gradient(90deg, #3b82f6, #2563eb); }
+.dist-bar-fill.yellow { background: linear-gradient(90deg, #f59e0b, #d97706); }
+.dist-bar-fill.red { background: linear-gradient(90deg, #ef4444, #dc2626); }
+
+/* Health indicator */
+.health-ok { color: #10b981; font-weight: 700; }
+.health-warn { color: #f59e0b; font-weight: 700; }
+.health-bad { color: #ef4444; font-weight: 700; }
+
+/* Scrollbar */
+.table-container::-webkit-scrollbar { width: 6px; }
+.table-container::-webkit-scrollbar-track { background: #1e293b; }
+.table-container::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }

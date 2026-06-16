@@ -1,0 +1,16 @@
+name: boll
+validated: true
+locked: true
+version: 1.0.1
+module: boll.py
+factors:
+  - mb
+  - ub
+  - lb
+  - bb
+  - band_width
+dependencies:
+  - none
+description: 布林带指标 - 已验证并冻结
+family: volatility
+window_size: 20

@@ -1,0 +1,13 @@
+name: adtm
+validated: true
+locked: true
+version: 1.0.1
+module: adtm.py
+factors:
+  - adtm
+dependencies:
+  - tdx_ref_v1
+  - tdx_sum_v1
+description: ADTM开盘引导指标 - 已验证并冻结
+family: momentum
+window_size: 23

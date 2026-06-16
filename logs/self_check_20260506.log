@@ -1,0 +1,29 @@
+2026-05-06 02:41:01,403 - self_check - INFO - ================================================================================
+2026-05-06 02:41:01,403 - self_check - INFO - 执行快速自检
+2026-05-06 02:41:01,403 - self_check - INFO - ================================================================================
+2026-05-06 02:41:01,408 - self_check - INFO - 1. 加载数据
+2026-05-06 02:41:06,183 - self_check - INFO - 原始数据列: ['date', 'open', 'high', 'low', 'close', 'volume', 'amount', 'symbol_index', 'zl1', 'zl2', 'zl3', 'zl6', 'zl12', 'qd', 'sd', 'zd', 'jqd', 'jsd', 'jzd', 'mb', 'ub', 'lb', 'bb', 'band_width', 'ma5', 'ma10', 'ma20', 'ma30', 'ma60', 'ma135', 'vol', 'mavol5', 'mavol35', 'dif', 'dea', 'macd', 'mtm', 'mtmma', 'cci', 'pdi', 'mdi', 'adx', 'br', 'ar', 'cr', 'vr', 'psy', 'adtm', 'k', 'd', 'j', 'rsi1', 'rsi2', 'rsi3', 'zl1_rank', 'zl2_rank', 'zl3_rank', 'zl6_rank', 'zl12_rank', 'qd_rank', 'sd_rank', 'zd_rank', 'jqd_rank', 'jsd_rank', 'jzd_rank', 'mb_rank', 'ub_rank', 'lb_rank', 'bb_rank', 'band_width_rank', 'ma5_rank', 'ma10_rank', 'ma20_rank', 'ma30_rank', 'ma60_rank', 'ma135_rank', 'vol_rank', 'mavol5_rank', 'mavol35_rank', 'dif_rank', 'dea_rank', 'macd_rank', 'mtm_rank', 'mtmma_rank', 'cci_rank', 'pdi_rank', 'mdi_rank', 'adx_rank', 'br_rank', 'ar_rank', 'cr_rank', 'vr_rank', 'psy_rank', 'adtm_rank', 'k_rank', 'd_rank', 'j_rank', 'rsi1_rank', 'rsi2_rank', 'rsi3_rank', 'zl1_std', 'zl2_std', 'zl3_std', 'zl6_std', 'zl12_std', 'qd_std', 'sd_std', 'zd_std', 'jqd_std', 'jsd_std', 'jzd_std', 'mb_std', 'ub_std', 'lb_std', 'bb_std', 'band_width_std', 'ma5_std', 'ma10_std', 'ma20_std', 'ma30_std', 'ma60_std', 'ma135_std', 'vol_std', 'mavol5_std', 'mavol35_std', 'dif_std', 'dea_std', 'macd_std', 'mtm_std', 'mtmma_std', 'cci_std', 'pdi_std', 'mdi_std', 'adx_std', 'br_std', 'ar_std', 'cr_std', 'vr_std', 'psy_std', 'adtm_std', 'k_std', 'd_std', 'j_std', 'rsi1_std', 'rsi2_std', 'rsi3_std']
+2026-05-06 02:41:06,183 - self_check - INFO - 数据shape: (2406415, 146)
+2026-05-06 02:41:06,183 - self_check - INFO - 
+2. 检查Label
+2026-05-06 02:41:06,183 - self_check - INFO - 
+3. 前10条
+2026-05-06 02:41:06,185 - self_check - INFO - shape: (10, 2)
+┌─────────────────────┬──────────────┐
+│ date                ┆ symbol_index │
+│ ---                 ┆ ---          │
+│ datetime[μs]        ┆ i64          │
+╞═════════════════════╪══════════════╡
+│ 2023-01-03 00:00:00 ┆ 2            │
+│ 2023-01-03 00:00:00 ┆ 3            │
+│ 2023-01-03 00:00:00 ┆ 4            │
+│ 2023-01-03 00:00:00 ┆ 5            │
+│ 2023-01-03 00:00:00 ┆ 6            │
+│ 2023-01-03 00:00:00 ┆ 7            │
+│ 2023-01-03 00:00:00 ┆ 8            │
+│ 2023-01-03 00:00:00 ┆ 9            │
+│ 2023-01-03 00:00:00 ┆ 10           │
+│ 2023-01-03 00:00:00 ┆ 11           │
+└─────────────────────┴──────────────┘
+2026-05-06 02:41:06,186 - self_check - INFO - 
+4. 每天股票数

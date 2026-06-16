@@ -1,0 +1,26 @@
+2026-05-03 00:51:19,062 - alpha_engineering_v7 - INFO - ================================================================================
+2026-05-03 00:51:19,062 - alpha_engineering_v7 - INFO - Alpha Engineering Pipeline v7 (Structured Alpha) - 2022
+2026-05-03 00:51:19,062 - alpha_engineering_v7 - INFO - ================================================================================
+2026-05-03 00:51:19,062 - alpha_engineering_v7 - INFO - 
+[Stage 1/4] 生成软事件...
+2026-05-03 00:51:24,470 - alpha_engineering_v7 - INFO - 软事件生成: 46因子 → 184软事件
+2026-05-03 00:51:24,470 - alpha_engineering_v7 - INFO - 
+[Stage 2/4] 构建结构化Alpha...
+2026-05-03 00:51:46,298 - alpha_engineering_v7 - INFO - ================================================================================
+2026-05-03 00:51:46,298 - alpha_engineering_v7 - INFO - Alpha Engineering Pipeline v7 (Structured Alpha) - 2022
+2026-05-03 00:51:46,298 - alpha_engineering_v7 - INFO - ================================================================================
+2026-05-03 00:51:46,298 - alpha_engineering_v7 - INFO - 
+[Stage 1/4] 生成软事件...
+2026-05-03 00:51:51,702 - alpha_engineering_v7 - INFO - 软事件生成: 46因子 → 184软事件
+2026-05-03 00:51:51,702 - alpha_engineering_v7 - INFO - 
+[Stage 2/4] 构建结构化Alpha...
+2026-05-03 00:52:13,084 - alpha_engineering_v7 - INFO - ================================================================================
+2026-05-03 00:52:13,084 - alpha_engineering_v7 - INFO - Alpha Engineering Pipeline v7 (Structured Alpha) - 2022
+2026-05-03 00:52:13,084 - alpha_engineering_v7 - INFO - ================================================================================
+2026-05-03 00:52:13,084 - alpha_engineering_v7 - INFO - 
+[Stage 1/4] 生成软事件...
+2026-05-03 00:52:18,404 - alpha_engineering_v7 - INFO - 软事件生成: 46因子 → 184软事件
+2026-05-03 00:52:18,404 - alpha_engineering_v7 - INFO - 
+[Stage 2/4] 构建结构化Alpha...
+2026-05-03 00:52:18,404 - alpha_engineering_v7 - INFO - 
+[Stage 3/4] 计算稳定性IC...

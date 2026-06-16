@@ -1,0 +1,46 @@
+# 编译文件
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.dll
+*.dylib
+
+# Numba cache
+*.nbc
+*.nbi
+
+# 数据文件 (不追踪)
+storage/
+logs/
+sandbox/
+output/
+test_data/
+data/
+
+# 备份目录（备份只在本地，不追踪
+backup_factor_system_20260504_verified/
+backups/
+archive/
+current_backup/
+
+# 临时结果和日志
+wf_*.txt
+yearly_test_results.txt
+*.backup
+rebuild_log*.txt
+run_update.py
+sanitize.py
+config.yaml
+
+# IDE和OS文件
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# 临时文件
+*.tmp
+*.temp

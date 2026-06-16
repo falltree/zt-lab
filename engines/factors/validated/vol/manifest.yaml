@@ -1,0 +1,14 @@
+name: vol
+validated: true
+locked: true
+version: 1.0.1
+module: vol.py
+factors:
+  - vol
+  - mavol5
+  - mavol35
+dependencies:
+  - tdx_ma_v1
+description: VOL成交量因子 - 已验证并冻结
+family: volume
+window_size: 35

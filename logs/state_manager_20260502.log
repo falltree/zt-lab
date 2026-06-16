@@ -1,0 +1,92 @@
+2026-05-02 15:33:39,476 - state_manager - INFO - Status: idle -> ic_computing
+2026-05-02 15:33:39,729 - state_manager - WARNING - Training warning: No significant factors found
+2026-05-02 15:34:37,829 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 15:34:37,850 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 15:34:37,911 - state_manager - INFO - Status: ic_computing -> ic_computing
+2026-05-02 15:34:39,064 - state_manager - INFO - Status: ic_computing -> model_training
+2026-05-02 15:34:41,119 - state_manager - INFO - Status: model_training -> outputting
+2026-05-02 15:35:01,219 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 15:35:01,246 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 15:35:01,340 - state_manager - INFO - Status: outputting -> ic_computing
+2026-05-02 15:35:02,481 - state_manager - INFO - Status: ic_computing -> model_training
+2026-05-02 15:35:04,491 - state_manager - INFO - Status: model_training -> outputting
+2026-05-02 15:35:04,720 - state_manager - INFO - Training completed successfully
+2026-05-02 15:39:31,069 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 15:39:31,081 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 15:39:31,082 - state_manager - INFO - State reset complete
+2026-05-02 15:39:41,099 - state_manager - INFO - Status: idle -> loading
+2026-05-02 15:39:41,100 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 15:42:02,145 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 15:42:02,147 - state_manager - INFO - Status: loading -> loading
+2026-05-02 15:42:02,147 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 15:46:03,464 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 15:46:03,465 - state_manager - INFO - Status: loading -> loading
+2026-05-02 15:46:03,465 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 15:51:53,569 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 15:51:53,569 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-02 15:51:53,569 - state_manager - INFO - State reset complete
+2026-05-02 15:51:59,812 - state_manager - INFO - Status: idle -> loading
+2026-05-02 15:51:59,812 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 15:58:19,369 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 15:58:19,369 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-02 15:58:19,369 - state_manager - INFO - State reset complete
+2026-05-02 15:58:26,194 - state_manager - INFO - Status: idle -> loading
+2026-05-02 15:58:26,194 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 15:58:53,435 - state_manager - INFO - Status: loading -> ic_computing
+2026-05-02 16:02:55,226 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 16:03:07,061 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 16:03:07,102 - state_manager - INFO - State reset complete
+2026-05-02 16:03:16,104 - state_manager - INFO - Status: idle -> loading
+2026-05-02 16:03:16,104 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 16:03:47,857 - state_manager - INFO - Status: loading -> ic_computing
+2026-05-02 16:20:51,944 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 16:21:05,559 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 16:21:05,614 - state_manager - INFO - State reset complete
+2026-05-02 16:21:15,886 - state_manager - INFO - Status: idle -> loading
+2026-05-02 16:21:15,886 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 16:21:46,972 - state_manager - INFO - Status: loading -> ic_computing
+2026-05-02 16:27:07,548 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 16:27:16,426 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 16:27:16,473 - state_manager - INFO - State reset complete
+2026-05-02 16:27:25,720 - state_manager - INFO - Status: idle -> loading
+2026-05-02 16:27:25,720 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 16:27:52,389 - state_manager - INFO - Status: loading -> ic_computing
+2026-05-02 16:32:33,918 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 16:33:50,939 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 16:33:51,410 - state_manager - INFO - State reset complete
+2026-05-02 16:34:06,625 - state_manager - INFO - Status: idle -> loading
+2026-05-02 16:34:06,625 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 16:35:37,657 - state_manager - INFO - Status: loading -> ic_computing
+2026-05-02 16:40:30,881 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 16:40:43,989 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 16:40:44,041 - state_manager - INFO - State reset complete
+2026-05-02 16:40:48,362 - state_manager - INFO - Status: idle -> loading
+2026-05-02 16:40:48,362 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 16:41:31,439 - state_manager - INFO - Status: loading -> ic_computing
+2026-05-02 16:43:42,685 - state_manager - INFO - Status: ic_computing -> model_training
+2026-05-02 16:47:21,268 - state_manager - INFO - Status: model_training -> outputting
+2026-05-02 16:47:38,790 - state_manager - INFO - Training completed successfully
+2026-05-02 16:58:49,269 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 16:58:56,985 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 16:58:56,989 - state_manager - INFO - State reset complete
+2026-05-02 16:59:13,330 - state_manager - INFO - Status: idle -> loading
+2026-05-02 16:59:13,330 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 16:59:42,697 - state_manager - INFO - Status: loading -> ic_computing
+2026-05-02 17:00:51,803 - state_manager - INFO - Status: ic_computing -> model_training
+2026-05-02 17:03:49,206 - state_manager - INFO - Status: model_training -> outputting
+2026-05-02 17:04:23,521 - state_manager - INFO - Training completed successfully
+2026-05-02 17:21:21,298 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 17:21:29,074 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 17:21:29,086 - state_manager - INFO - State reset complete
+2026-05-02 17:21:31,475 - state_manager - INFO - Status: idle -> loading
+2026-05-02 17:21:31,476 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 17:22:08,484 - state_manager - INFO - Status: loading -> ic_computing
+2026-05-02 17:23:20,469 - state_manager - ERROR - Training error: 'ICEngineV2' object has no attribute 'select_significant_factors'
+2026-05-02 17:23:20,713 - state_manager - ERROR - Training failed: 'ICEngineV2' object has no attribute 'select_significant_factors'
+2026-05-02 17:23:53,971 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-02 17:24:01,871 - state_manager - INFO - Checkpoint data loaded
+2026-05-02 17:24:01,871 - state_manager - INFO - Status: failed -> loading
+2026-05-02 17:24:01,871 - state_manager - INFO - Task: full_training | Step: None
+2026-05-02 17:24:32,948 - state_manager - INFO - Status: loading -> model_training
+2026-05-02 17:27:14,062 - state_manager - INFO - Status: model_training -> outputting
+2026-05-02 17:27:31,676 - state_manager - INFO - Training completed successfully

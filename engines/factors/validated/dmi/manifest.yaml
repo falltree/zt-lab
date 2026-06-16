@@ -1,0 +1,16 @@
+name: dmi
+validated: true
+locked: true
+version: 1.0.1
+module: dmi.py
+factors:
+  - pdi
+  - mdi
+  - adx
+dependencies:
+  - tdx_sum_v1
+  - tdx_ma_v1
+  - tdx_ref_v1
+description: DMI/ADX趋势指标 - 已验证并冻结
+family: trend
+window_size: 14

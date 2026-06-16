@@ -1,0 +1,41 @@
+2026-05-04 03:29:52,353 - datahub - INFO - 开始修复 factor，日期范围: 202207
+2026-05-04 03:29:52,353 - datahub - INFO - ======================================================================
+2026-05-04 03:29:52,353 - datahub - INFO - 修复 Factor...
+2026-05-04 03:31:52,470 - datahub - INFO - Starting rebuild: target=cs, data_type=min60
+2026-05-04 03:31:52,470 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 03:31:52,471 - datahub - INFO - Step 3/3: Rebuilding CS Layer (Yearly, Memory-Friendly)...
+2026-05-04 03:31:52,471 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 03:37:36,299 - datahub - INFO - Starting rebuild: target=cs, data_type=min60
+2026-05-04 03:37:36,299 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 03:37:36,299 - datahub - INFO - Step 3/3: Rebuilding CS Layer (Yearly, Memory-Friendly)...
+2026-05-04 03:37:36,299 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 03:40:35,023 - datahub - INFO - Starting rebuild: target=cs, data_type=min60
+2026-05-04 03:40:35,024 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 03:40:35,024 - datahub - INFO - Step 3/3: Rebuilding CS Layer (Yearly, Memory-Friendly)...
+2026-05-04 03:40:35,024 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 03:43:12,898 - datahub - INFO - Starting rebuild: target=cs, data_type=min60
+2026-05-04 03:43:12,899 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 03:43:12,899 - datahub - INFO - Step 3/3: Rebuilding CS Layer (Yearly, Memory-Friendly)...
+2026-05-04 03:43:12,899 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 03:58:01,142 - datahub - INFO - ✅ Cross-section rebuild completed in 888.2 seconds (14.8 minutes)
+2026-05-04 03:58:01,165 - datahub - INFO - ============================================================
+2026-05-04 03:58:01,165 - datahub - INFO - ✅ ALL Rebuild completed in 888.3 seconds (14.8 minutes)!
+2026-05-04 03:58:01,165 - datahub - INFO - ============================================================
+2026-05-04 04:12:14,466 - datahub - INFO - Starting rebuild: target=cs, data_type=min60
+2026-05-04 04:12:14,467 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 04:12:14,467 - datahub - INFO - Step 3/3: Rebuilding CS Layer (Yearly, Memory-Friendly)...
+2026-05-04 04:12:14,467 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 04:23:12,537 - datahub - INFO - ✅ Cross-section rebuild completed in 658.1 seconds (11.0 minutes)
+2026-05-04 04:23:12,559 - datahub - INFO - ============================================================
+2026-05-04 04:23:12,559 - datahub - INFO - ✅ ALL Rebuild completed in 658.1 seconds (11.0 minutes)!
+2026-05-04 04:23:12,559 - datahub - INFO - ============================================================
+2026-05-04 04:26:33,240 - datahub - INFO - ======================================================================
+2026-05-04 04:26:33,263 - datahub - INFO - ✅ 修复完成！
+2026-05-04 05:35:36,470 - datahub - INFO - Starting rebuild: target=cs, data_type=min60
+2026-05-04 05:35:36,470 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 05:35:36,470 - datahub - INFO - Step 3/3: Rebuilding CS Layer (Yearly, Memory-Friendly)...
+2026-05-04 05:35:36,471 - datahub - INFO - ------------------------------------------------------------
+2026-05-04 05:41:04,024 - datahub - INFO - ✅ Cross-section rebuild completed in 327.5 seconds (5.5 minutes)
+2026-05-04 05:41:04,037 - datahub - INFO - ============================================================
+2026-05-04 05:41:04,037 - datahub - INFO - ✅ ALL Rebuild completed in 327.6 seconds (5.5 minutes)!
+2026-05-04 05:41:04,038 - datahub - INFO - ============================================================

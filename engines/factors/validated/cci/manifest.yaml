@@ -1,0 +1,13 @@
+dependencies:
+- none
+description: "CCI\u987A\u52BF\u6307\u6807 - \u5DF2\u9A8C\u8BC1\u5E76\u51BB\u7ED3"
+factors:
+- cci
+family: momentum
+hash: 16c84fbe744c85b8
+locked: true
+module: cci.py
+name: cci
+validated: true
+version: 1.0.1
+window_size: 14

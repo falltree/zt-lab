@@ -1,0 +1,216 @@
+2026-05-05 16:36:21,553 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:36:21,553 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 16:36:21,553 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:36:21,554 - multi_freq_feature_builder - INFO - Daily数据: (3651639, 146)
+2026-05-05 16:36:21,559 - multi_freq_feature_builder - INFO - Min60数据: (15317393, 148)
+2026-05-05 16:36:22,545 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 16:41:54,592 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:41:54,594 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 16:41:54,594 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:41:54,596 - multi_freq_feature_builder - INFO - Daily数据: (3651639, 146)
+2026-05-05 16:41:54,598 - multi_freq_feature_builder - INFO - Min60数据: (15317393, 148)
+2026-05-05 16:41:54,969 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 16:42:41,814 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:42:41,814 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 16:42:41,814 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:42:41,815 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 16:42:41,816 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 16:42:41,839 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 16:43:40,086 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 16:43:48,218 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 16:43:48,220 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 16:44:32,473 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:44:32,473 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 16:44:32,473 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:44:32,473 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 16:44:32,474 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 16:44:32,494 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 16:45:44,605 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 16:45:51,499 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 16:45:51,501 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 16:46:32,951 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:46:32,952 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 16:46:32,952 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:46:32,952 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 16:46:32,952 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 16:46:32,973 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 16:47:39,051 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 16:47:48,432 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 16:47:48,446 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 16:48:57,391 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:48:57,391 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 16:48:57,392 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 16:48:57,392 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 16:48:57,392 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 16:48:57,408 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 16:49:55,074 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 16:50:03,020 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 16:50:03,021 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:03:49,349 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:03:49,350 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:03:49,350 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:03:49,350 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 17:03:49,350 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 17:03:49,370 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:05:31,641 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:05:31,642 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:05:31,642 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:05:31,644 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 17:05:31,645 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 17:05:31,824 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:06:23,491 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:06:23,492 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:06:23,492 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:06:23,493 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 17:06:23,493 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 17:06:23,520 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:07:25,885 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:07:35,450 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 17:07:35,473 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:08:24,362 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:08:24,362 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:08:24,362 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:08:24,362 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 17:08:24,362 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 17:08:24,380 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:09:27,168 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:09:36,267 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 17:09:36,273 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:10:49,242 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:10:49,243 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:10:49,243 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:10:49,243 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 17:10:49,243 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 17:10:49,266 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:11:45,666 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:11:53,577 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 17:11:53,580 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:13:33,372 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:13:33,373 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:13:33,373 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:13:33,373 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 17:13:33,373 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 17:13:33,396 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:14:40,615 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:14:48,233 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 17:14:48,237 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:26:56,070 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:26:56,071 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:26:56,071 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:26:56,073 - multi_freq_feature_builder - INFO - Daily数据: (2406415, 146)
+2026-05-05 17:26:56,073 - multi_freq_feature_builder - INFO - Min60数据: (10065503, 148)
+2026-05-05 17:26:56,512 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:47:34,236 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:47:34,237 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:47:34,238 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:47:34,240 - multi_freq_feature_builder - INFO - Daily数据: (2406415, 146)
+2026-05-05 17:47:34,240 - multi_freq_feature_builder - INFO - Min60数据: (10065503, 148)
+2026-05-05 17:47:34,981 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:50:03,896 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:50:03,896 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:50:03,896 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:50:03,897 - multi_freq_feature_builder - INFO - Daily数据: (1185435, 146)
+2026-05-05 17:50:03,897 - multi_freq_feature_builder - INFO - Min60数据: (4939330, 148)
+2026-05-05 17:50:03,921 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:51:02,687 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:51:09,441 - multi_freq_feature_builder - INFO - 增强后日线数据: (1185435, 266)
+2026-05-05 17:51:09,457 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:51:46,169 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:51:46,169 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:51:46,170 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:51:46,170 - multi_freq_feature_builder - INFO - Daily数据: (1220980, 146)
+2026-05-05 17:51:46,170 - multi_freq_feature_builder - INFO - Min60数据: (5126173, 148)
+2026-05-05 17:51:46,194 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:52:37,169 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:52:44,768 - multi_freq_feature_builder - INFO - 增强后日线数据: (1220980, 266)
+2026-05-05 17:52:44,769 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:53:25,344 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:53:25,344 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:53:25,344 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:53:25,345 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 17:53:25,345 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 17:53:25,370 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:54:19,915 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:54:27,367 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 17:54:27,368 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:55:05,727 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:55:05,728 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:55:05,728 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:55:05,729 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 17:55:05,730 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 17:55:05,755 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:56:00,665 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:56:09,242 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 17:56:09,252 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:57:02,872 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:57:02,872 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:57:02,872 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:57:02,872 - multi_freq_feature_builder - INFO - Daily数据: (1185435, 146)
+2026-05-05 17:57:02,872 - multi_freq_feature_builder - INFO - Min60数据: (4939330, 148)
+2026-05-05 17:57:02,898 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:57:53,713 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:58:00,720 - multi_freq_feature_builder - INFO - 增强后日线数据: (1185435, 266)
+2026-05-05 17:58:00,723 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 17:58:37,426 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:58:37,427 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 17:58:37,427 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 17:58:37,427 - multi_freq_feature_builder - INFO - Daily数据: (1220980, 146)
+2026-05-05 17:58:37,427 - multi_freq_feature_builder - INFO - Min60数据: (5126173, 148)
+2026-05-05 17:58:37,451 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 17:59:36,620 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 17:59:44,545 - multi_freq_feature_builder - INFO - 增强后日线数据: (1220980, 266)
+2026-05-05 17:59:44,561 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 18:00:26,094 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:00:26,094 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 18:00:26,094 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:00:26,094 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 18:00:26,095 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 18:00:26,119 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 18:01:17,758 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 18:01:26,692 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 18:01:26,699 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 18:02:04,291 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:02:04,291 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 18:02:04,291 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:02:04,292 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 18:02:04,293 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 18:02:04,323 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 18:03:00,431 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 18:03:08,100 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 18:03:08,107 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 18:08:08,291 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:08:08,291 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 18:08:08,291 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:08:08,291 - multi_freq_feature_builder - INFO - Daily数据: (1185435, 146)
+2026-05-05 18:08:08,291 - multi_freq_feature_builder - INFO - Min60数据: (4939330, 148)
+2026-05-05 18:08:08,310 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 18:09:06,364 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 18:09:14,348 - multi_freq_feature_builder - INFO - 增强后日线数据: (1185435, 266)
+2026-05-05 18:09:14,353 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 18:09:50,919 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:09:50,919 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 18:09:50,920 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:09:50,920 - multi_freq_feature_builder - INFO - Daily数据: (1220980, 146)
+2026-05-05 18:09:50,920 - multi_freq_feature_builder - INFO - Min60数据: (5126173, 148)
+2026-05-05 18:09:50,937 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 18:10:47,222 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 18:10:54,504 - multi_freq_feature_builder - INFO - 增强后日线数据: (1220980, 266)
+2026-05-05 18:10:54,514 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 18:11:34,684 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:11:34,684 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 18:11:34,684 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:11:34,684 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 18:11:34,684 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 18:11:34,704 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 18:12:38,173 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 18:12:45,385 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 18:12:45,391 - multi_freq_feature_builder - INFO - 新增特征数: 120
+2026-05-05 18:13:22,390 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:13:22,390 - multi_freq_feature_builder - INFO - MultiFreqFeatureBuilder: Polars Pure Implementation
+2026-05-05 18:13:22,390 - multi_freq_feature_builder - INFO - ============================================================
+2026-05-05 18:13:22,390 - multi_freq_feature_builder - INFO - Daily数据: (1245224, 146)
+2026-05-05 18:13:22,390 - multi_freq_feature_builder - INFO - Min60数据: (5251890, 148)
+2026-05-05 18:13:22,411 - multi_freq_feature_builder - INFO - 待聚合因子列: 40
+2026-05-05 18:14:21,406 - multi_freq_feature_builder - INFO - 聚合完成! 生成 122 个特征（精简版）
+2026-05-05 18:14:29,094 - multi_freq_feature_builder - INFO - 增强后日线数据: (1245224, 266)
+2026-05-05 18:14:29,095 - multi_freq_feature_builder - INFO - 新增特征数: 120

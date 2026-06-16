@@ -1,0 +1,16 @@
+2026-05-04 21:21:17,052 - loader - INFO - MultiFreqFeatureBuilder initialized
+2026-05-04 21:21:17,053 - trainhub - INFO - Using ICEngine v2 (state-change based)
+2026-05-04 21:21:17,054 - state_manager - INFO - State loaded from storage/models/state/train_state.json
+2026-05-04 21:21:17,054 - state_manager - WARNING - Failed to load checkpoint: Ran out of input
+2026-05-04 21:21:17,054 - trainhub - INFO - Running in Rolling Window Alpha Factory mode
+2026-05-04 21:21:17,054 - trainhub - INFO - ================================================================================
+2026-05-04 21:21:17,054 - trainhub - INFO - Starting Rolling Window Alpha Factory (Recommended)
+2026-05-04 21:21:17,054 - trainhub - INFO - ================================================================================
+2026-05-04 21:21:17,054 - trainhub - INFO - Configuration: train_window=3y, test_window=1y, step=6m
+2026-05-04 21:21:17,054 - trainhub - INFO - ================================================================================
+2026-05-04 21:21:17,054 - trainhub - INFO - Loading data for years: [2021, 2022, 2023, 2024, 2025]
+2026-05-04 21:21:17,054 - trainhub - INFO - Min60 data years: [2022, 2023, 2024, 2025]
+2026-05-04 21:21:17,054 - state_manager - INFO - Status: loading -> loading
+2026-05-04 21:21:17,055 - loader - INFO - Loading 5 year(s) for daily: ['year=2021', 'year=2022', 'year=2023', 'year=2024', 'year=2025']
+2026-05-04 21:21:29,213 - loader - INFO - Loaded daily CS data: 5780200 records
+2026-05-04 21:21:29,218 - loader - INFO - Loading 4 year(s) for min60: ['year=2022', 'year=2023', 'year=2024', 'year=2025']

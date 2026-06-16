@@ -1,0 +1,325 @@
+2026-05-05 20:40:36,306 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 20:40:36,309 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 20:40:36,315 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 20:40:39,537 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 20:40:39,539 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 20:40:39,540 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 20:40:39,576 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 20:40:39,576 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 20:40:39,827 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 20:40:39,829 - alpha_combiner - INFO - 
+================================================================================
+Alpha Combination Weight Report
+================================================================================
+
+📊 Alpha权重（共28个）：
+--------------------------------------------------------------------------------
+Alpha                                            权重      IC_IR       IC均值         正率
+--------------------------------------------------------------------------------
+a_ev_rsi_overbought_delta                    0.0649     0.5051     0.0193     66.9%
+a_ev_ma_up_delta                             0.0590     0.4586     0.0256     62.6%
+a_ev_vol_surge_delta                         0.0551     0.4288     0.0244     69.7%
+a_ev_rsi_up_delta                            0.0524     0.4079     0.0258     59.6%
+a_ev_cci_up_delta                            0.0511     0.3972     0.0235     63.2%
+a_ev_close_below_ma60                        0.0495     0.3852     0.0349     58.5%
+a_ev_cci_oversold_decay10                    0.0408     0.3177     0.0296     55.9%
+a_ev_cci_oversold_decay5                     0.0392     0.3047     0.0267     55.1%
+a_ev_ma_down                                 0.0330     0.2566     0.0115     60.9%
+a_ev_ma_down_sd                              0.0330     0.2566     0.0104     58.5%
+a_ev_ma_down_zd                              0.0313     0.2435     0.0101     58.9%
+a_ev_ma_down_qd                              0.0312     0.2427     0.0103     60.9%
+a_ev_ma_down_ev_rsi_down                     0.0307     0.2388     0.0096     56.6%
+a_ev_cci_down_decay10                        0.0306     0.2379     0.0130     58.1%
+a_ev_cci_down_decay5                         0.0305     0.2370     0.0119     60.5%
+a_ev_cci_down_qd                             0.0299     0.2328     0.0095     60.4%
+a_ev_ma_down_decay5_sd                       0.0299     0.2327     0.0111     56.0%
+a_ev_cci_oversold_qd                         0.0298     0.2321     0.0124     53.7%
+a_ev_ma_down_decay5_zd                       0.0298     0.2319     0.0111     55.7%
+a_ev_ma_down_decay5                          0.0292     0.2270     0.0118     58.4%
+a_ev_ma_down_rollmean5                       0.0292     0.2270     0.0118     58.4%
+a_ev_rsi_down                                0.0291     0.2267     0.0108     58.5%
+a_ev_rsi_down_sd                             0.0276     0.2150     0.0088     58.1%
+a_ev_rsi_down_qd                             0.0275     0.2141     0.0097     56.8%
+a_ev_rsi_down_decay5_zd                      0.0267     0.2081     0.0102     56.4%
+a_ev_rsi_down_decay5_sd                      0.0267     0.2077     0.0102     57.3%
+a_ev_rsi_down_zd                             0.0265     0.2060     0.0085     57.2%
+a_ev_ma_down_decay10                         0.0257     0.2001     0.0117     60.1%
+2026-05-05 20:52:33,792 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 20:52:33,794 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 20:52:33,800 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 20:52:39,456 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 20:52:39,458 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 20:52:39,458 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 20:52:39,488 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 20:52:39,488 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 20:52:39,880 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 20:52:39,883 - alpha_combiner - INFO - 
+================================================================================
+Alpha Combination Weight Report
+================================================================================
+
+📊 Alpha权重（共28个）：
+--------------------------------------------------------------------------------
+Alpha                                            权重      IC_IR       IC均值         正率
+--------------------------------------------------------------------------------
+a_ev_rsi_overbought_delta                    0.0649     0.5051     0.0193     66.9%
+a_ev_ma_up_delta                             0.0590     0.4586     0.0256     62.6%
+a_ev_vol_surge_delta                         0.0551     0.4288     0.0244     69.7%
+a_ev_rsi_up_delta                            0.0524     0.4079     0.0258     59.6%
+a_ev_cci_up_delta                            0.0511     0.3972     0.0235     63.2%
+a_ev_close_below_ma60                        0.0495     0.3852     0.0349     58.5%
+a_ev_cci_oversold_decay10                    0.0408     0.3177     0.0296     55.9%
+a_ev_cci_oversold_decay5                     0.0392     0.3047     0.0267     55.1%
+a_ev_ma_down                                 0.0330     0.2566     0.0115     60.9%
+a_ev_ma_down_sd                              0.0330     0.2566     0.0104     58.5%
+a_ev_ma_down_zd                              0.0313     0.2435     0.0101     58.9%
+a_ev_ma_down_qd                              0.0312     0.2427     0.0103     60.9%
+a_ev_ma_down_ev_rsi_down                     0.0307     0.2388     0.0096     56.6%
+a_ev_cci_down_decay10                        0.0306     0.2379     0.0130     58.1%
+a_ev_cci_down_decay5                         0.0305     0.2370     0.0119     60.5%
+a_ev_cci_down_qd                             0.0299     0.2328     0.0095     60.4%
+a_ev_ma_down_decay5_sd                       0.0299     0.2327     0.0111     56.0%
+a_ev_cci_oversold_qd                         0.0298     0.2321     0.0124     53.7%
+a_ev_ma_down_decay5_zd                       0.0298     0.2319     0.0111     55.7%
+a_ev_ma_down_decay5                          0.0292     0.2270     0.0118     58.4%
+a_ev_ma_down_rollmean5                       0.0292     0.2270     0.0118     58.4%
+a_ev_rsi_down                                0.0291     0.2267     0.0108     58.5%
+a_ev_rsi_down_sd                             0.0276     0.2150     0.0088     58.1%
+a_ev_rsi_down_qd                             0.0275     0.2141     0.0097     56.8%
+a_ev_rsi_down_decay5_zd                      0.0267     0.2081     0.0102     56.4%
+a_ev_rsi_down_decay5_sd                      0.0267     0.2077     0.0102     57.3%
+a_ev_rsi_down_zd                             0.0265     0.2060     0.0085     57.2%
+a_ev_ma_down_decay10                         0.0257     0.2001     0.0117     60.1%
+2026-05-05 20:55:28,211 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 20:55:28,215 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 20:55:28,220 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 20:55:35,624 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 20:55:35,635 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 20:55:35,635 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 20:55:35,674 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 20:55:35,674 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 20:55:36,186 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 20:55:36,188 - alpha_combiner - INFO - 
+================================================================================
+Alpha Combination Weight Report
+================================================================================
+
+📊 Alpha权重（共28个）：
+--------------------------------------------------------------------------------
+Alpha                                            权重      IC_IR       IC均值         正率
+--------------------------------------------------------------------------------
+a_ev_rsi_overbought_delta                    0.0649     0.5051     0.0193     66.9%
+a_ev_ma_up_delta                             0.0590     0.4586     0.0256     62.6%
+a_ev_vol_surge_delta                         0.0551     0.4288     0.0244     69.7%
+a_ev_rsi_up_delta                            0.0524     0.4079     0.0258     59.6%
+a_ev_cci_up_delta                            0.0511     0.3972     0.0235     63.2%
+a_ev_close_below_ma60                        0.0495     0.3852     0.0349     58.5%
+a_ev_cci_oversold_decay10                    0.0408     0.3177     0.0296     55.9%
+a_ev_cci_oversold_decay5                     0.0392     0.3047     0.0267     55.1%
+a_ev_ma_down                                 0.0330     0.2566     0.0115     60.9%
+a_ev_ma_down_sd                              0.0330     0.2566     0.0104     58.5%
+a_ev_ma_down_zd                              0.0313     0.2435     0.0101     58.9%
+a_ev_ma_down_qd                              0.0312     0.2427     0.0103     60.9%
+a_ev_ma_down_ev_rsi_down                     0.0307     0.2388     0.0096     56.6%
+a_ev_cci_down_decay10                        0.0306     0.2379     0.0130     58.1%
+a_ev_cci_down_decay5                         0.0305     0.2370     0.0119     60.5%
+a_ev_cci_down_qd                             0.0299     0.2328     0.0095     60.4%
+a_ev_ma_down_decay5_sd                       0.0299     0.2327     0.0111     56.0%
+a_ev_cci_oversold_qd                         0.0298     0.2321     0.0124     53.7%
+a_ev_ma_down_decay5_zd                       0.0298     0.2319     0.0111     55.7%
+a_ev_ma_down_rollmean5                       0.0292     0.2270     0.0118     58.4%
+a_ev_ma_down_decay5                          0.0292     0.2270     0.0118     58.4%
+a_ev_rsi_down                                0.0291     0.2267     0.0108     58.5%
+a_ev_rsi_down_sd                             0.0276     0.2150     0.0088     58.1%
+a_ev_rsi_down_qd                             0.0275     0.2141     0.0097     56.8%
+a_ev_rsi_down_decay5_zd                      0.0267     0.2081     0.0102     56.4%
+a_ev_rsi_down_decay5_sd                      0.0267     0.2077     0.0102     57.3%
+a_ev_rsi_down_zd                             0.0265     0.2060     0.0085     57.2%
+a_ev_ma_down_decay10                         0.0257     0.2001     0.0117     60.1%
+2026-05-05 20:58:11,787 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 20:58:11,790 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 20:58:11,796 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 20:58:19,552 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 20:58:19,566 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 20:58:19,566 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 20:58:19,619 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 20:58:19,622 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 20:58:20,127 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 20:58:20,132 - alpha_combiner - INFO - 
+================================================================================
+Alpha Combination Weight Report
+================================================================================
+
+📊 Alpha权重（共28个）：
+--------------------------------------------------------------------------------
+Alpha                                            权重      IC_IR       IC均值         正率
+--------------------------------------------------------------------------------
+a_ev_rsi_overbought_delta                    0.0649     0.5051     0.0193     66.9%
+a_ev_ma_up_delta                             0.0590     0.4586     0.0256     62.6%
+a_ev_vol_surge_delta                         0.0551     0.4288     0.0244     69.7%
+a_ev_rsi_up_delta                            0.0524     0.4079     0.0258     59.6%
+a_ev_cci_up_delta                            0.0511     0.3972     0.0235     63.2%
+a_ev_close_below_ma60                        0.0495     0.3852     0.0349     58.5%
+a_ev_cci_oversold_decay10                    0.0408     0.3177     0.0296     55.9%
+a_ev_cci_oversold_decay5                     0.0392     0.3047     0.0267     55.1%
+a_ev_ma_down                                 0.0330     0.2566     0.0115     60.9%
+a_ev_ma_down_sd                              0.0330     0.2566     0.0104     58.5%
+a_ev_ma_down_zd                              0.0313     0.2435     0.0101     58.9%
+a_ev_ma_down_qd                              0.0312     0.2427     0.0103     60.9%
+a_ev_ma_down_ev_rsi_down                     0.0307     0.2388     0.0096     56.6%
+a_ev_cci_down_decay10                        0.0306     0.2379     0.0130     58.1%
+a_ev_cci_down_decay5                         0.0305     0.2370     0.0119     60.5%
+a_ev_cci_down_qd                             0.0299     0.2328     0.0095     60.4%
+a_ev_ma_down_decay5_sd                       0.0299     0.2327     0.0111     56.0%
+a_ev_cci_oversold_qd                         0.0298     0.2321     0.0124     53.7%
+a_ev_ma_down_decay5_zd                       0.0298     0.2319     0.0111     55.7%
+a_ev_ma_down_rollmean5                       0.0292     0.2270     0.0118     58.4%
+a_ev_ma_down_decay5                          0.0292     0.2270     0.0118     58.4%
+a_ev_rsi_down                                0.0291     0.2267     0.0108     58.5%
+a_ev_rsi_down_sd                             0.0276     0.2150     0.0088     58.1%
+a_ev_rsi_down_qd                             0.0275     0.2141     0.0097     56.8%
+a_ev_rsi_down_decay5_zd                      0.0267     0.2081     0.0102     56.4%
+a_ev_rsi_down_decay5_sd                      0.0267     0.2077     0.0102     57.3%
+a_ev_rsi_down_zd                             0.0265     0.2060     0.0085     57.2%
+a_ev_ma_down_decay10                         0.0257     0.2001     0.0117     60.1%
+2026-05-05 21:00:41,713 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 21:00:41,716 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 21:00:41,722 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 21:00:49,079 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 21:00:49,087 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 21:00:49,088 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 21:00:49,129 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 21:00:49,130 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 21:00:49,558 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 21:00:49,562 - alpha_combiner - INFO - 
+================================================================================
+Alpha Combination Weight Report
+================================================================================
+
+📊 Alpha权重（共28个）：
+--------------------------------------------------------------------------------
+Alpha                                            权重      IC_IR       IC均值         正率
+--------------------------------------------------------------------------------
+a_ev_rsi_overbought_delta                    0.0649     0.5051     0.0193     66.9%
+a_ev_ma_up_delta                             0.0590     0.4586     0.0256     62.6%
+a_ev_vol_surge_delta                         0.0551     0.4288     0.0244     69.7%
+a_ev_rsi_up_delta                            0.0524     0.4079     0.0258     59.6%
+a_ev_cci_up_delta                            0.0511     0.3972     0.0235     63.2%
+a_ev_close_below_ma60                        0.0495     0.3852     0.0349     58.5%
+a_ev_cci_oversold_decay10                    0.0408     0.3177     0.0296     55.9%
+a_ev_cci_oversold_decay5                     0.0392     0.3047     0.0267     55.1%
+a_ev_ma_down                                 0.0330     0.2566     0.0115     60.9%
+a_ev_ma_down_sd                              0.0330     0.2566     0.0104     58.5%
+a_ev_ma_down_zd                              0.0313     0.2435     0.0101     58.9%
+a_ev_ma_down_qd                              0.0312     0.2427     0.0103     60.9%
+a_ev_ma_down_ev_rsi_down                     0.0307     0.2388     0.0096     56.6%
+a_ev_cci_down_decay10                        0.0306     0.2379     0.0130     58.1%
+a_ev_cci_down_decay5                         0.0305     0.2370     0.0119     60.5%
+a_ev_cci_down_qd                             0.0299     0.2328     0.0095     60.4%
+a_ev_ma_down_decay5_sd                       0.0299     0.2327     0.0111     56.0%
+a_ev_cci_oversold_qd                         0.0298     0.2321     0.0124     53.7%
+a_ev_ma_down_decay5_zd                       0.0298     0.2319     0.0111     55.7%
+a_ev_ma_down_decay5                          0.0292     0.2270     0.0118     58.4%
+a_ev_ma_down_rollmean5                       0.0292     0.2270     0.0118     58.4%
+a_ev_rsi_down                                0.0291     0.2267     0.0108     58.5%
+a_ev_rsi_down_sd                             0.0276     0.2150     0.0088     58.1%
+a_ev_rsi_down_qd                             0.0275     0.2141     0.0097     56.8%
+a_ev_rsi_down_decay5_zd                      0.0267     0.2081     0.0102     56.4%
+a_ev_rsi_down_decay5_sd                      0.0267     0.2077     0.0102     57.3%
+a_ev_rsi_down_zd                             0.0265     0.2060     0.0085     57.2%
+a_ev_ma_down_decay10                         0.0257     0.2001     0.0117     60.1%
+2026-05-05 21:14:37,600 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 21:14:37,602 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 21:14:37,606 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 21:14:45,131 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 21:14:45,132 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 21:14:45,132 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 21:14:45,158 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 21:14:45,158 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 21:14:45,574 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 21:17:07,048 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 21:17:07,049 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 21:17:07,053 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 21:17:14,313 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 21:17:14,326 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 21:17:14,326 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 21:17:14,381 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 21:17:14,382 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 21:17:14,764 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 21:37:13,262 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 21:37:13,263 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 21:37:13,267 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 21:37:21,240 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 21:37:21,245 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 21:37:21,246 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 21:37:21,297 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 21:37:21,297 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 21:37:21,639 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 21:39:35,727 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 21:39:35,729 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 21:39:35,732 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 21:39:43,928 - alpha_combiner - INFO - Pruning alphas (max corr: 0.7)...
+2026-05-05 21:39:43,934 - alpha_combiner - INFO - After pruning: 28 alphas kept
+2026-05-05 21:39:43,935 - alpha_combiner - INFO - Computing weights for 28 alphas...
+2026-05-05 21:39:43,962 - alpha_combiner - INFO - Weights computed: 28 alphas
+2026-05-05 21:39:43,963 - alpha_combiner - INFO - Combining 28 alphas...
+2026-05-05 21:39:44,376 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 21:53:39,148 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 21:53:39,149 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 21:53:39,149 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 21:53:40,298 - alpha_combiner - INFO - Pruning alphas (max corr: 0.5)...
+2026-05-05 21:53:40,298 - alpha_combiner - INFO - After pruning: 25 alphas kept
+2026-05-05 21:53:40,298 - alpha_combiner - INFO - Computing weights for 25 alphas...
+2026-05-05 21:53:40,304 - alpha_combiner - INFO - Weights computed: 25 alphas
+2026-05-05 21:53:40,304 - alpha_combiner - INFO - Combining 25 alphas...
+2026-05-05 21:53:40,489 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 21:54:18,679 - alpha_combiner - INFO - Selecting top 30 alphas...
+2026-05-05 21:54:18,680 - alpha_combiner - INFO - Selected 30 alphas
+2026-05-05 21:54:18,680 - alpha_combiner - INFO - Computing correlation matrix for 30 alphas...
+2026-05-05 21:54:19,774 - alpha_combiner - INFO - Pruning alphas (max corr: 0.5)...
+2026-05-05 21:54:19,774 - alpha_combiner - INFO - After pruning: 25 alphas kept
+2026-05-05 21:54:19,774 - alpha_combiner - INFO - Computing weights for 25 alphas...
+2026-05-05 21:54:19,779 - alpha_combiner - INFO - Weights computed: 25 alphas
+2026-05-05 21:54:19,779 - alpha_combiner - INFO - Combining 25 alphas...
+2026-05-05 21:54:19,964 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 22:16:40,498 - alpha_combiner - INFO - Selecting top 20 alphas...
+2026-05-05 22:16:40,498 - alpha_combiner - INFO - Selected 0 alphas
+2026-05-05 22:16:40,499 - alpha_combiner - INFO - Normalizing 0 alphas...
+2026-05-05 22:16:40,499 - alpha_combiner - INFO - Normalized 0 alphas
+2026-05-05 22:16:40,499 - alpha_combiner - INFO - Computing correlation matrix for 0 alphas...
+2026-05-05 22:16:40,501 - alpha_combiner - INFO - Pruning alphas (max corr: 0.5)...
+2026-05-05 22:16:40,501 - alpha_combiner - INFO - After pruning: 0 alphas kept
+2026-05-05 22:16:40,501 - alpha_combiner - INFO - Computing weights for 0 alphas...
+2026-05-05 22:16:40,508 - alpha_combiner - INFO - Weights computed: 0 alphas
+2026-05-05 22:16:40,508 - alpha_combiner - INFO - Combining 0 alphas...
+2026-05-05 22:17:06,239 - alpha_combiner - INFO - Selecting top 20 alphas...
+2026-05-05 22:17:06,239 - alpha_combiner - INFO - Selected 0 alphas
+2026-05-05 22:17:06,239 - alpha_combiner - INFO - Normalizing 0 alphas...
+2026-05-05 22:17:06,240 - alpha_combiner - INFO - Normalized 0 alphas
+2026-05-05 22:17:06,240 - alpha_combiner - INFO - Computing correlation matrix for 0 alphas...
+2026-05-05 22:17:06,240 - alpha_combiner - INFO - Pruning alphas (max corr: 0.5)...
+2026-05-05 22:17:06,240 - alpha_combiner - INFO - After pruning: 0 alphas kept
+2026-05-05 22:17:06,240 - alpha_combiner - INFO - Computing weights for 0 alphas...
+2026-05-05 22:17:06,241 - alpha_combiner - INFO - Weights computed: 0 alphas
+2026-05-05 22:17:06,242 - alpha_combiner - INFO - Combining 0 alphas...
+2026-05-05 22:18:13,430 - alpha_combiner - INFO - Selecting top 20 alphas...
+2026-05-05 22:18:13,431 - alpha_combiner - INFO - Selected 1 alphas
+2026-05-05 22:18:13,435 - alpha_combiner - INFO - Normalizing 1 alphas...
+2026-05-05 22:18:13,564 - alpha_combiner - INFO - Normalized 1 alphas
+2026-05-05 22:18:13,564 - alpha_combiner - INFO - Computing correlation matrix for 1 alphas...
+2026-05-05 22:18:13,609 - alpha_combiner - INFO - Pruning alphas (max corr: 0.5)...
+2026-05-05 22:18:13,609 - alpha_combiner - INFO - After pruning: 1 alphas kept
+2026-05-05 22:18:13,609 - alpha_combiner - INFO - Computing weights for 1 alphas...
+2026-05-05 22:18:13,622 - alpha_combiner - INFO - Weights computed: 1 alphas
+2026-05-05 22:18:13,623 - alpha_combiner - INFO - Combining 1 alphas...
+2026-05-05 22:18:13,627 - alpha_combiner - INFO - Alpha combined successfully
+2026-05-05 22:18:13,629 - alpha_combiner - INFO - 
+================================================================================
+Alpha Combination Weight Report
+================================================================================
+
+📊 Alpha权重（共1个）：
+--------------------------------------------------------------------------------
+Alpha                                            权重      IC_IR       IC均值         正率
+--------------------------------------------------------------------------------
+a_revert_cci_adx                             1.0000     0.2230     0.0147     52.4%

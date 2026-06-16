@@ -1,0 +1,16 @@
+name: zlcc
+validated: true
+locked: true
+version: 1.0.1
+module: zlcc.py
+factors:
+  - zl1
+  - zl2
+  - zl3
+  - zl6
+  - zl12
+dependencies:
+  - tdx_sum_v1
+description: 主力筹码因子 - 已验证并冻结
+family: volume
+window_size: 250

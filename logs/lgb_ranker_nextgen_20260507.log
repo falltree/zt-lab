@@ -1,0 +1,5 @@
+2026-05-07 01:49:13,320 - lgb_ranker_nextgen - INFO - Model loaded from storage/models/output/daily/alpha/lgb_ranker_2025_model.txt
+2026-05-07 01:50:32,466 - lgb_ranker_nextgen - INFO - Model loaded from storage/models/output/daily/alpha/lgb_ranker_2025_model.txt
+2026-05-07 01:51:21,363 - lgb_ranker_nextgen - ERROR - No feature columns found for prediction
+2026-05-07 01:57:29,545 - lgb_ranker_nextgen - INFO - Model loaded from storage/models/output/daily/alpha/lgb_ranker_2025_model.txt
+2026-05-07 01:58:20,406 - lgb_ranker_nextgen - ERROR - No feature columns found for prediction

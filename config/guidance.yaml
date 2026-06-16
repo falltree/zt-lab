@@ -1,0 +1,50 @@
+objectives:
+  profit: 0.25           # 收益能力（5日平均收益）
+  stability: 0.20        # 稳定性（胜率+低波动）
+  drawdown: 0.15         # 回撤控制
+  diversity: 0.10        # 选股多样性
+  volatility: 0.10       # 收益波动率（低波动=高分）
+  capacity: 0.10         # 资金容量（成交额可承载性）
+  risk_adjusted: 0.10    # 风险调整收益（Sharpe-like）
+
+# 引导阈值
+thresholds:
+  profit_target: 0.20      # 目标年化收益20%
+  max_drawdown: 0.15       # 最大回撤15%
+  min_win_rate: 0.50       # 最低胜率50%
+  min_diversity: 0.3       # 最低多样性
+  max_volatility: 0.03     # 最大日收益波动率3%
+  min_capacity_ratio: 0.5  # 最低资金容量比（成交额/持仓市值）
+
+# ACOS 2.2 双目标适应度配置
+dual_fitness:
+  survival_weights:
+    stability: 0.30
+    drawdown: 0.25
+    capacity: 0.20
+    volatility: 0.15
+    diversity: 0.10
+  alpha_weights:
+    profit: 0.40
+    risk_adjusted: 0.25
+    hit_rate: 0.20
+    regime_match: 0.15
+
+# ACOS 2.2 Regime自适应双目标混合
+regime_fitness_mix:
+  bull: [0.3, 0.7]
+  euphoria: [0.2, 0.8]
+  range: [0.5, 0.5]
+  bear: [0.8, 0.2]
+  panic: [0.9, 0.1]
+
+# ACOS 2.2 生态容量配置
+carrying_capacity:
+  family_target:
+    reversal: 4
+    momentum: 4
+    breakout: 4
+    rotation: 4
+    volume_price: 4
+    quality: 4
+  birth_prob_threshold: 0.1

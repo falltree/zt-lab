@@ -1,0 +1,92 @@
+2026-05-05 16:47:55,608 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 16:47:59,154 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 16:47:59,155 - regime_learner - INFO - 学习 regime: range
+2026-05-05 16:48:07,150 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 16:48:07,151 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 16:48:14,031 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 16:50:10,022 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 16:50:13,743 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 16:50:13,743 - regime_learner - INFO - 学习 regime: range
+2026-05-05 16:50:21,783 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 16:50:21,783 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 16:50:28,914 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 17:07:43,041 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:07:46,549 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 17:07:46,549 - regime_learner - INFO - 学习 regime: range
+2026-05-05 17:07:54,614 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 17:07:54,615 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 17:08:01,422 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 17:09:43,700 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:09:47,175 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 17:09:47,175 - regime_learner - INFO - 学习 regime: range
+2026-05-05 17:09:55,131 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 17:09:55,131 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 17:10:01,956 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 17:12:00,604 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:12:04,531 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 17:12:04,531 - regime_learner - INFO - 学习 regime: range
+2026-05-05 17:12:12,623 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 17:12:12,623 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 17:12:19,943 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 17:14:55,990 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:14:59,734 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 17:14:59,734 - regime_learner - INFO - 学习 regime: range
+2026-05-05 17:15:07,887 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 17:15:07,887 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 17:15:15,267 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 17:51:16,572 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:51:19,741 - regime_learner - INFO -   trend: IC_mean=-0.0445, IC_std=0.0355, samples=183,396
+2026-05-05 17:51:19,741 - regime_learner - INFO - 学习 regime: range
+2026-05-05 17:51:27,877 - regime_learner - INFO -   range: IC_mean=-0.0253, IC_std=0.0430, samples=521,692
+2026-05-05 17:51:27,877 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 17:51:35,458 - regime_learner - INFO -   high_vol: IC_mean=-0.0165, IC_std=0.0208, samples=480,347
+2026-05-05 17:52:55,404 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:53:00,112 - regime_learner - INFO -   trend: IC_mean=-0.0397, IC_std=0.0332, samples=277,423
+2026-05-05 17:53:00,112 - regime_learner - INFO - 学习 regime: range
+2026-05-05 17:53:07,823 - regime_learner - INFO -   range: IC_mean=-0.0195, IC_std=0.0242, samples=499,541
+2026-05-05 17:53:07,823 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 17:53:14,844 - regime_learner - INFO -   high_vol: IC_mean=-0.0485, IC_std=0.0402, samples=444,016
+2026-05-05 17:54:34,758 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:54:38,760 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 17:54:38,760 - regime_learner - INFO - 学习 regime: range
+2026-05-05 17:54:46,965 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 17:54:46,965 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 17:54:54,441 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 17:58:07,669 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:58:10,619 - regime_learner - INFO -   trend: IC_mean=-0.0445, IC_std=0.0355, samples=183,396
+2026-05-05 17:58:10,619 - regime_learner - INFO - 学习 regime: range
+2026-05-05 17:58:18,759 - regime_learner - INFO -   range: IC_mean=-0.0253, IC_std=0.0430, samples=521,692
+2026-05-05 17:58:18,759 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 17:58:26,252 - regime_learner - INFO -   high_vol: IC_mean=-0.0165, IC_std=0.0208, samples=480,347
+2026-05-05 17:59:55,331 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 17:59:59,952 - regime_learner - INFO -   trend: IC_mean=-0.0397, IC_std=0.0332, samples=277,423
+2026-05-05 17:59:59,953 - regime_learner - INFO - 学习 regime: range
+2026-05-05 18:00:07,979 - regime_learner - INFO -   range: IC_mean=-0.0195, IC_std=0.0242, samples=499,541
+2026-05-05 18:00:07,979 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 18:00:15,215 - regime_learner - INFO -   high_vol: IC_mean=-0.0485, IC_std=0.0402, samples=444,016
+2026-05-05 18:01:33,738 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 18:01:37,645 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 18:01:37,646 - regime_learner - INFO - 学习 regime: range
+2026-05-05 18:01:45,798 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 18:01:45,799 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 18:01:52,962 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 18:03:11,580 - regime_learner - INFO - Regime weights saved to storage/models/regime_weights.json
+2026-05-05 18:09:21,972 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 18:09:24,718 - regime_learner - INFO -   trend: IC_mean=-0.0445, IC_std=0.0355, samples=183,396
+2026-05-05 18:09:24,718 - regime_learner - INFO - 学习 regime: range
+2026-05-05 18:09:32,621 - regime_learner - INFO -   range: IC_mean=-0.0253, IC_std=0.0430, samples=521,692
+2026-05-05 18:09:32,622 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 18:09:39,629 - regime_learner - INFO -   high_vol: IC_mean=-0.0165, IC_std=0.0208, samples=480,347
+2026-05-05 18:11:05,254 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 18:11:09,622 - regime_learner - INFO -   trend: IC_mean=-0.0397, IC_std=0.0332, samples=277,423
+2026-05-05 18:11:09,622 - regime_learner - INFO - 学习 regime: range
+2026-05-05 18:11:17,244 - regime_learner - INFO -   range: IC_mean=-0.0195, IC_std=0.0242, samples=499,541
+2026-05-05 18:11:17,244 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 18:11:23,944 - regime_learner - INFO -   high_vol: IC_mean=-0.0485, IC_std=0.0402, samples=444,016
+2026-05-05 18:12:52,279 - regime_learner - INFO - 学习 regime: trend
+2026-05-05 18:12:56,086 - regime_learner - INFO -   trend: IC_mean=-0.0196, IC_std=0.0171, samples=235,869
+2026-05-05 18:12:56,086 - regime_learner - INFO - 学习 regime: range
+2026-05-05 18:13:04,202 - regime_learner - INFO -   range: IC_mean=-0.0300, IC_std=0.0221, samples=538,271
+2026-05-05 18:13:04,202 - regime_learner - INFO - 学习 regime: high_vol
+2026-05-05 18:13:11,567 - regime_learner - INFO -   high_vol: IC_mean=0.0016, IC_std=0.0241, samples=471,084
+2026-05-05 18:14:33,666 - regime_learner - INFO - Regime weights saved to storage/models/regime_weights.json

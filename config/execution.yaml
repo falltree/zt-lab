@@ -1,0 +1,40 @@
+# Execution Configuration
+# 执行配置
+
+# 更新配置
+update:
+  auto_snapshot: true
+  validate_after_update: true
+  incremental: true
+
+# 重建配置
+rebuild:
+  auto_snapshot: true
+  validate_after_rebuild: true
+  parallel: true
+
+# 预测配置
+predict:
+  auto_save: true
+  export_formats:
+    - "parquet"
+    - "csv"
+  top_n: 20
+
+# 股票池配置
+universe:
+  exclude_st: true
+  exclude_suspended: true
+  exclude_delist: true
+  min_liquidity: 10000000
+  min_list_days: 252
+  exclude_boards:
+    - "bj"
+
+# 风险管理配置
+risk:
+  max_single_stock_weight: 0.1
+  max_sector_weight: 0.3
+  max_turnover: 0.5
+  stop_loss: 0.08
+  take_profit: 0.15

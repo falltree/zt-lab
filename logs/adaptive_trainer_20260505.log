@@ -1,0 +1,122 @@
+2026-05-05 17:25:57,822 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 17:25:57,823 - adaptive_trainer - INFO - Multi-Year Adaptive Training
+2026-05-05 17:25:57,823 - adaptive_trainer - INFO - Years: [2023, 2024, 2025], Batch Size: 2
+2026-05-05 17:25:57,823 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 17:25:57,823 - adaptive_trainer - INFO - 
+--- 批次 1: [2023, 2024] ---
+2026-05-05 17:26:56,065 - adaptive_trainer - INFO -   Daily: 2,406,415 条
+2026-05-05 17:26:56,066 - adaptive_trainer - INFO -   Min60: 10,065,503 条
+2026-05-05 17:46:41,687 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 17:46:41,688 - adaptive_trainer - INFO - Multi-Year Adaptive Training
+2026-05-05 17:46:41,688 - adaptive_trainer - INFO - Years: [2023, 2024, 2025], Batch Size: 2
+2026-05-05 17:46:41,688 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 17:46:41,688 - adaptive_trainer - INFO - 
+--- 批次 1: [2023, 2024] ---
+2026-05-05 17:47:34,230 - adaptive_trainer - INFO -   Daily: 2,406,415 条
+2026-05-05 17:47:34,233 - adaptive_trainer - INFO -   Min60: 10,065,503 条
+2026-05-05 17:49:54,647 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 17:49:54,647 - adaptive_trainer - INFO - Multi-Year Adaptive Training
+2026-05-05 17:49:54,647 - adaptive_trainer - INFO - Years: [2023, 2024, 2025], Batch Size: 1
+2026-05-05 17:49:54,647 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 17:49:54,648 - adaptive_trainer - INFO - 
+--- 批次 1: [2023] ---
+2026-05-05 17:50:03,895 - adaptive_trainer - INFO -   Daily: 1,185,435 条
+2026-05-05 17:50:03,896 - adaptive_trainer - INFO -   Min60: 4,939,330 条
+2026-05-05 17:51:16,543 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 17:51:35,507 - adaptive_trainer - INFO - 
+--- 批次 2: [2024] ---
+2026-05-05 17:51:46,167 - adaptive_trainer - INFO -   Daily: 1,220,980 条
+2026-05-05 17:51:46,169 - adaptive_trainer - INFO -   Min60: 5,126,173 条
+2026-05-05 17:52:55,369 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 17:53:14,892 - adaptive_trainer - INFO - 
+--- 批次 3: [2025] ---
+2026-05-05 17:53:25,342 - adaptive_trainer - INFO -   Daily: 1,245,224 条
+2026-05-05 17:53:25,344 - adaptive_trainer - INFO -   Min60: 5,251,890 条
+2026-05-05 17:54:34,722 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 17:54:54,490 - adaptive_trainer - INFO -   trend: 50因子, 696,688样本, ic_mean=0.0189
+2026-05-05 17:54:54,490 - adaptive_trainer - INFO -   range: 50因子, 1,559,504样本, ic_mean=0.0178
+2026-05-05 17:54:54,490 - adaptive_trainer - INFO -   high_vol: 50因子, 1,395,447样本, ic_mean=0.0176
+2026-05-05 17:54:54,490 - adaptive_trainer - INFO - 
+--- 生成 2025 年信号 ---
+2026-05-05 17:56:53,602 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 17:56:53,602 - adaptive_trainer - INFO - Multi-Year Adaptive Training
+2026-05-05 17:56:53,602 - adaptive_trainer - INFO - Years: [2023, 2024, 2025], Batch Size: 1
+2026-05-05 17:56:53,602 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 17:56:53,602 - adaptive_trainer - INFO - 
+--- 批次 1: [2023] ---
+2026-05-05 17:57:02,871 - adaptive_trainer - INFO -   Daily: 1,185,435 条
+2026-05-05 17:57:02,871 - adaptive_trainer - INFO -   Min60: 4,939,330 条
+2026-05-05 17:58:07,634 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 17:58:26,298 - adaptive_trainer - INFO - 
+--- 批次 2: [2024] ---
+2026-05-05 17:58:37,426 - adaptive_trainer - INFO -   Daily: 1,220,980 条
+2026-05-05 17:58:37,426 - adaptive_trainer - INFO -   Min60: 5,126,173 条
+2026-05-05 17:59:55,296 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 18:00:15,263 - adaptive_trainer - INFO - 
+--- 批次 3: [2025] ---
+2026-05-05 18:00:26,093 - adaptive_trainer - INFO -   Daily: 1,245,224 条
+2026-05-05 18:00:26,094 - adaptive_trainer - INFO -   Min60: 5,251,890 条
+2026-05-05 18:01:33,694 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 18:01:53,010 - adaptive_trainer - INFO -   trend: 50因子, 696,688样本, ic_mean=0.0189
+2026-05-05 18:01:53,010 - adaptive_trainer - INFO -   range: 50因子, 1,559,504样本, ic_mean=0.0178
+2026-05-05 18:01:53,010 - adaptive_trainer - INFO -   high_vol: 50因子, 1,395,447样本, ic_mean=0.0176
+2026-05-05 18:01:53,010 - adaptive_trainer - INFO - 
+--- 生成 2025 年信号 ---
+2026-05-05 18:03:11,245 - adaptive_trainer - INFO -   信号分布:
+shape: (4, 2)
+┌───────────────┬─────────┐
+│ signal        ┆ count   │
+│ ---           ┆ ---     │
+│ str           ┆ u32     │
+╞═══════════════╪═════════╡
+│ ❌ Ignore     ┆ 1237934 │
+│ ✅ Buy        ┆ 2430    │
+│ ⚠️ Watch      ┆ 2430    │
+│ 🔥 Strong Buy ┆ 2430    │
+└───────────────┴─────────┘
+2026-05-05 18:03:11,441 - adaptive_trainer - INFO -   IC: 0.1113, IR: nan, Positive Rate: 100.0%
+2026-05-05 18:03:11,580 - adaptive_trainer - INFO - 
+================================================================================
+2026-05-05 18:03:11,580 - adaptive_trainer - INFO - Multi-Year Adaptive Training completed!
+2026-05-05 18:03:11,580 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 18:07:59,095 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 18:07:59,095 - adaptive_trainer - INFO - Multi-Year Adaptive Training
+2026-05-05 18:07:59,095 - adaptive_trainer - INFO - Years: [2023, 2024, 2025], Batch Size: 1
+2026-05-05 18:07:59,095 - adaptive_trainer - INFO - ================================================================================
+2026-05-05 18:07:59,095 - adaptive_trainer - INFO - 
+--- 批次 1: [2023] ---
+2026-05-05 18:08:08,291 - adaptive_trainer - INFO -   Daily: 1,185,435 条
+2026-05-05 18:08:08,291 - adaptive_trainer - INFO -   Min60: 4,939,330 条
+2026-05-05 18:09:21,934 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 18:09:39,676 - adaptive_trainer - INFO - 
+--- 批次 2: [2024] ---
+2026-05-05 18:09:50,919 - adaptive_trainer - INFO -   Daily: 1,220,980 条
+2026-05-05 18:09:50,919 - adaptive_trainer - INFO -   Min60: 5,126,173 条
+2026-05-05 18:11:05,217 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 18:11:23,991 - adaptive_trainer - INFO - 
+--- 批次 3: [2025] ---
+2026-05-05 18:11:34,683 - adaptive_trainer - INFO -   Daily: 1,245,224 条
+2026-05-05 18:11:34,683 - adaptive_trainer - INFO -   Min60: 5,251,890 条
+2026-05-05 18:12:52,244 - adaptive_trainer - INFO -   有效因子: 50
+2026-05-05 18:13:11,616 - adaptive_trainer - INFO -   trend: 50因子, 696,688样本, ic_mean=0.0189
+2026-05-05 18:13:11,617 - adaptive_trainer - INFO -   range: 50因子, 1,559,504样本, ic_mean=0.0178
+2026-05-05 18:13:11,617 - adaptive_trainer - INFO -   high_vol: 50因子, 1,395,447样本, ic_mean=0.0176
+2026-05-05 18:13:11,617 - adaptive_trainer - INFO - 
+--- 生成 2025 年信号 ---
+2026-05-05 18:14:33,313 - adaptive_trainer - INFO -   信号分布:
+shape: (4, 2)
+┌───────────────┬─────────┐
+│ signal        ┆ count   │
+│ ---           ┆ ---     │
+│ str           ┆ u32     │
+╞═══════════════╪═════════╡
+│ ✅ Buy        ┆ 2430    │
+│ ❌ Ignore     ┆ 1237934 │
+│ 🔥 Strong Buy ┆ 2430    │
+│ ⚠️ Watch      ┆ 2430    │
+└───────────────┴─────────┘
+2026-05-05 18:14:33,510 - adaptive_trainer - INFO -   IC: 0.0430, IR: nan, Positive Rate: 100.0%
+2026-05-05 18:14:33,667 - adaptive_trainer - INFO - 
+================================================================================
+2026-05-05 18:14:33,667 - adaptive_trainer - INFO - Multi-Year Adaptive Training completed!
+2026-05-05 18:14:33,667 - adaptive_trainer - INFO - ================================================================================

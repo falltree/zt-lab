@@ -1,0 +1,24 @@
+2026-05-03 04:01:16,895 - final_output - INFO - ================================================================================
+2026-05-03 04:01:16,895 - final_output - INFO - Final Output Script - Working Version
+2026-05-03 04:01:16,895 - final_output - INFO - ================================================================================
+2026-05-03 04:01:16,898 - final_output - INFO - Initializing stock filter...
+2026-05-03 04:01:17,192 - final_output - INFO - Loaded 11044 stock info entries
+2026-05-03 04:01:17,192 - final_output - INFO - Loading symbol map...
+2026-05-03 04:01:17,194 - final_output - INFO - Symbol map size: 5205
+2026-05-03 04:01:17,195 - final_output - INFO - Loading alpha data...
+2026-05-03 04:01:18,453 - final_output - INFO - Alpha data shape: (2771596, 149)
+2026-05-03 04:01:19,793 - final_output - INFO - Latest date: 2026-04-30 00:00:00
+2026-05-03 04:01:19,793 - final_output - INFO - Latest alpha data shape: (5201, 149)
+2026-05-03 04:01:19,793 - final_output - INFO - Processing and filtering...
+2026-05-03 04:01:20,081 - final_output - INFO - Found 5103 valid stocks
+2026-05-03 04:01:20,101 - final_output - INFO - Top 10 stocks saved to: storage/models/output/daily/stocks/top10_stocks_filtered_20260503_040120.csv
+2026-05-03 04:01:20,114 - final_output - INFO - Full filtered alpha saved to: storage/models/output/daily/stocks/alpha_filtered_20260503_040120.csv
+2026-05-03 04:01:20,114 - final_output - INFO - ================================================================================
+2026-05-03 04:01:20,114 - final_output - INFO - Summary
+2026-05-03 04:01:20,115 - final_output - INFO - ================================================================================
+2026-05-03 04:01:20,115 - final_output - INFO - Valid stocks processed: 5103
+2026-05-03 04:01:20,115 - final_output - INFO - Top 10 stocks selected: 10
+2026-05-03 04:01:20,115 - final_output - INFO - Output file: storage/models/output/daily/stocks/top10_stocks_filtered_20260503_040120.csv
+2026-05-03 04:01:20,115 - final_output - INFO - ================================================================================
+2026-05-03 04:01:20,115 - final_output - INFO - All tasks completed successfully!
+2026-05-03 04:01:20,115 - final_output - INFO - ================================================================================

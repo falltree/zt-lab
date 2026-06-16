@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>量化选股系统</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>量化选股系统</h1>
+            <div class="header-right">
+                <div id="current-date-display" class="current-date">加载中...</div>
+                <div id="regime-badge" class="regime-badge">--</div>
+            </div>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <nav class="nav-tabs">
+            <button class="tab-btn active" data-tab="top20">Top20</button>
+            <button class="tab-btn" data-tab="dashboard">仪表盘</button>
+            <button class="tab-btn" data-tab="diagnostics">诊断</button>
+            <button class="tab-btn" data-tab="regime">市场状态</button>
+            <button class="tab-btn" data-tab="model">模型</button>
+        </nav>
+
+        <div class="main-content">
+            <!-- Left: Calendar -->
+            <aside class="sidebar">
+                <div class="calendar-card">
+                    <div class="calendar-nav">
+                        <button id="prev-month" class="nav-btn">&lt;</button>
+                        <div class="month-nav-buttons">
+                            <button class="month-btn" data-month="3">3</button>
+                            <button class="month-btn" data-month="4">4</button>
+                            <button class="month-btn active" data-month="5">5</button>
+                            <button class="month-btn" data-month="6">6</button>
+                            <button class="month-btn" data-month="7">7</button>
+                        </div>
+                        <button id="next-month" class="nav-btn">&gt;</button>
+                    </div>
+                    <div class="current-month-year">
+                        <h2 id="month-year-title">2026-05</h2>
+                    </div>
+                    <div class="calendar-grid" id="calendar"></div>
+                </div>
+
+                <!-- Quick Stats -->
+                <div class="stats-card" id="quick-stats">
+                    <div class="stat-item">
+                        <span class="stat-label">评分标准差</span>
+                        <span class="stat-value" id="stat-score-std">--</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">顶底差距</span>
+                        <span class="stat-value" id="stat-top-bot-gap">--</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">健康度</span>
+                        <span class="stat-value" id="stat-health">--</span>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Right: Content Area -->
+            <main class="content">
+                <!-- Top20 Tab -->
+                <div class="tab-panel active" id="panel-top20">
+                    <div class="stock-table-card">
+                        <div class="table-header">
+                            <div class="table-header-left">
+                                <div class="sub-tabs">
+                                    <button class="sub-tab-btn active" data-subtab="alpha">Alpha生态</button>
+                                    <button class="sub-tab-btn" data-subtab="evolve">Evolve冠军</button>
+                                </div>
+                                <span class="table-meta" id="table-meta"></span>
+                            </div>
+                            <span class="champion-info" id="champion-info"></span>
+                        </div>
+                        <!-- Alpha生态 Top20 -->
+                        <div class="subtab-panel active" id="subtab-alpha">
+                            <div class="table-container">
+                                <table class="stock-table">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>代码</th>
+                                            <th>名称</th>
+                                            <th>评分</th>
+                                            <th>选出日收盘</th>
+                                            <th>最新收盘</th>
+                                            <th>涨跌</th>
+                                            <th>策略</th>
+                                            <th>市场状态</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="stock-table-body">
+                                        <tr><td colspan="9" class="empty-state">请从日历选择日期</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <!-- Evolve冠军 Top20 -->
+                        <div class="subtab-panel" id="subtab-evolve">
+                            <div class="table-container">
+                                <table class="stock-table">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>代码</th>
+                                            <th>名称</th>
+                                            <th>Alpha评分</th>
+                                            <th>连续上榜</th>
+                                            <th>选出日收盘</th>
+                                            <th>最新收盘</th>
+                                            <th>涨跌</th>
+                                            <th>因子详情</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="evolve-table-body">
+                                        <tr><td colspan="9" class="empty-state">请从日历选择日期</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dashboard Tab -->
+                <div class="tab-panel" id="panel-dashboard">
+                    <div class="dashboard-grid">
+                        <div class="dash-card">
+                            <h4>模型信息</h4>
+                            <div id="dash-model-info" class="dash-content">--</div>
+                        </div>
+                        <div class="dash-card">
+                            <h4>特征摘要</h4>
+                            <div id="dash-features" class="dash-content">--</div>
+                        </div>
+                        <div class="dash-card">
+                            <h4>预测分布</h4>
+                            <div id="dash-dist" class="dash-content">--</div>
+                        </div>
+                        <div class="dash-card">
+                            <h4>市场状态权重</h4>
+                            <div id="dash-regime-weights" class="dash-content">--</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Diagnostics Tab -->
+                <div class="tab-panel" id="panel-diagnostics">
+                    <div class="diag-card">
+                        <h3>预测分布诊断</h3>
+                        <div id="diag-content" class="diag-content">请选择日期查看诊断信息</div>
+                    </div>
+                </div>
+
+                <!-- Regime Tab -->
+                <div class="tab-panel" id="panel-regime">
+                    <div class="regime-card">
+                        <h3>市场状态分析</h3>
+                        <div id="regime-content" class="regime-content">请选择日期查看市场状态数据</div>
+                    </div>
+                </div>
+
+                <!-- Model Tab -->
+                <div class="tab-panel" id="panel-model">
+                    <div class="model-card">
+                        <h3>生产模型</h3>
+                        <div id="model-content" class="model-content">加载中...</div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
