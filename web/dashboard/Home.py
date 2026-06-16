@@ -286,7 +286,7 @@ with st.sidebar:
     source_col1, source_col2 = st.columns(2)
     with source_col1:
         st.button(
-            "🏛 文明系统",
+            "🏛 ACOS v2",
             key="btn_civ",
             type="primary" if st.session_state.active_source == "civilization" else "secondary",
             use_container_width=True,
@@ -405,7 +405,7 @@ selected_date = st.session_state.selected_date
 active_source = st.session_state.active_source
 
 # 数据源标签
-source_label = "🏛 文明系统" if active_source == "civilization" else "🧬 ACOS 2.1"
+source_label = "🏛 ACOS v2" if active_source == "civilization" else "🧬 ACOS 2.1"
 
 # 处理触发预测
 if st.session_state.get("trigger_predict"):
@@ -453,7 +453,7 @@ if df is None or df.is_empty():
     other_source = "acos21" if active_source == "civilization" else "civilization"
     df = load_top20(selected_date, source=other_source)
     if df is not None and not df.is_empty():
-        other_label = "🏛 文明系统" if other_source == "civilization" else "🧬 ACOS 2.1"
+        other_label = "🏛 ACOS v2" if other_source == "civilization" else "🧬 ACOS 2.1"
         st.info(f"当前数据源 {source_label} 无此日数据，已自动切换到 {other_label}")
         active_source = other_source
     else:
