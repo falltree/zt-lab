@@ -90,18 +90,24 @@ def load_trading_days_from_cs() -> set[str]:
 
 
 def load_available_dates() -> list[str]:
-    """加载所有有预测数据的日期列表（降序）"""
+    """加载所有有预测数据的日期列表（降序）
+
+    只返回storage/predictions/YYYYMMDD/top20.parquet实际存在的日期，
+    不从prediction_log获取（避免旧格式/伪造数据污染日历）
+    """
     dates = set()
     pred_base = PATHS["predictions"]
 
-    # 1. 从 storage/predictions/ 日期目录获取
+    # 1. 从 storage/predictions/ 日期目录获取（只检查top20.parquet存在）
     if os.path.exists(pred_base):
         for entry in os.listdir(pred_base):
             entry_path = os.path.join(pred_base, entry)
             if os.path.isdir(entry_path):
                 # 目录名格式: YYYYMMDD
                 if len(entry) == 8 and entry.isdigit():
-                    dates.add(f"{entry[:4]}-{entry[4:6]}-{entry[6:8]}")
+                    top20_path = os.path.join(entry_path, "top20.parquet")
+                    if os.path.isfile(top20_path):
+                        dates.add(f"{entry[:4]}-{entry[4:6]}-{entry[6:8]}")
 
     # 2. 从 top20_all.parquet 获取 (replay输出)
     top20_all_path = os.path.join(pred_base, "top20_all.parquet")
@@ -115,26 +121,7 @@ def load_available_dates() -> list[str]:
         except Exception:
             pass
 
-    # 3. 从 prediction_log 获取
-    log_path = os.path.join(PATHS["civilization"], "prediction_log.parquet")
-    df = _safe_read_parquet(log_path)
-    if df is not None and not df.is_empty() and "date" in df.columns:
-        for d in df["date"].to_list():
-            ds = str(d)[:10]
-            if "-" in ds:
-                dates.add(ds)
-
-    # 4. 从 top20_*.parquet 文件名提取日期
-    if os.path.exists(pred_base):
-        for f in os.listdir(pred_base):
-            if f.startswith("top20_") and f.endswith(".parquet") and f != "top20_latest.parquet" and f != "top20_all.parquet":
-                parts = f.replace("top20_", "").replace(".parquet", "").split("_")
-                if parts:
-                    d = parts[0]
-                    if len(d) == 8 and d.isdigit():
-                        dates.add(f"{d[:4]}-{d[4:6]}-{d[6:8]}")
-
-    # 5. 从 daily_summary.parquet 获取 (replay输出)
+    # 3. 从 daily_summary.parquet 获取 (replay输出)
     summary_path = os.path.join(pred_base, "daily_summary.parquet")
     if os.path.exists(summary_path):
         try:
@@ -146,22 +133,13 @@ def load_available_dates() -> list[str]:
         except Exception:
             pass
 
-    # 过滤非交易日 (仅在有CS数据时过滤)
-    trading_days = _load_trading_days()
-    if trading_days:
-        dates = {d for d in dates if d in trading_days}
-
     return sorted(dates, reverse=True)
 
 
 def load_top20(date_str: str) -> Optional[pl.DataFrame]:
     """加载指定日期的Top20数据
 
-    查找顺序:
-    1. storage/predictions/YYYYMMDD/top20.parquet (v2-runtime格式)
-    2. storage/predictions/top20_YYYYMMDD.parquet (旧格式)
-    3. storage/predictions/top20_YYYYMMDD_*.parquet (带时间戳)
-    4. 从prediction_log重建
+    只从storage/predictions/读取，不从prediction_log重建（避免伪造数据）
     """
     date_compact = date_str.replace("-", "")
     pred_base = PATHS["predictions"]
@@ -192,10 +170,6 @@ def load_top20(date_str: str) -> Optional[pl.DataFrame]:
         if candidates:
             latest = sorted(candidates)[-1]
             df = pl.read_parquet(os.path.join(pred_base, latest))
-
-    # 4. 从prediction_log重建
-    if df is None:
-        df = _rebuild_top20_from_log(date_str)
 
     # 修正名称：用最新的SymbolNameMap替换（修复XD/XR截断等问题）
     if df is not None and "symbol" in df.columns and "name" in df.columns:
