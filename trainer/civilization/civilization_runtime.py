@@ -1983,7 +1983,13 @@ class CivilizationRuntime:
 
         top_n_df = pl.DataFrame(rows)
 
-        # Save to storage/predictions/{date}/top20.parquet
+        # Save to storage/predictions/civilization/{date}/top20.parquet
+        civ_dir = PathGuard.get_predictions_path("civilization", dir_date)
+        PathGuard.ensure_dir(str(civ_dir))
+        civ_pred_path = civ_dir / "top20.parquet"
+        PathGuard.write_parquet(top_n_df, civ_pred_path)
+
+        # Also save to storage/predictions/{date}/top20.parquet (兼容旧路径)
         pred_path = PathGuard.get_predictions_path(dir_date, "top20.parquet")
         PathGuard.write_parquet(top_n_df, pred_path)
 
@@ -1991,7 +1997,7 @@ class CivilizationRuntime:
         latest_path = PathGuard.get_predictions_path("latest", "top20.parquet")
         PathGuard.write_parquet(top_n_df, latest_path)
 
-        logger.info(f"TopN saved: {len(top_n)} stocks -> {pred_path}")
+        logger.info(f"TopN saved: {len(top_n)} stocks -> {civ_pred_path}")
 
     @classmethod
     def _save_prediction_log(cls, date_str: str, daily_result: dict) -> dict:

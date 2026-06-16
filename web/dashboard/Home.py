@@ -135,13 +135,20 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ===== 数据加载 =====
-dates = load_available_dates()
+# 加载两套系统的可用日期
+civ_dates = load_available_dates("civilization")
+acos_dates = load_available_dates("acos21")
 trading_days = load_trading_days_from_cs()  # CS数据覆盖的所有交易日
+
+# 合并两套日期用于日历显示
+all_dates_set = set(civ_dates) | set(acos_dates)
+dates = sorted(all_dates_set, reverse=True)
+
 if not dates and not trading_days:
-    st.warning("暂无预测数据，请先运行 `dh update` 更新数据，再运行 `th civilization v2-replay`")
+    st.warning("暂无预测数据，请先运行 `dh update` 更新数据，再运行 `th civilization v2-predict` 或 ACOS 2.1 replay")
     st.stop()
 
-dates_set = set(dates)
+dates_set = all_dates_set
 
 # ===== 判断日期是否可预测 =====
 def _is_future_date(ds: str) -> bool:
@@ -216,7 +223,9 @@ def _last_trading_day_in_month(year: int, month: int) -> str:
 
 # ===== 初始化 =====
 if "selected_date" not in st.session_state:
-    st.session_state.selected_date = dates[0]
+    st.session_state.selected_date = dates[0] if dates else str(date.today())
+if "active_source" not in st.session_state:
+    st.session_state.active_source = "civilization"
 
 # ===== 导航回调（on_click/on_change 在脚本重跑前执行，可安全修改 session_state） =====
 def _sync_selectbox_to_date():
@@ -267,6 +276,33 @@ with st.sidebar:
     sel_date = date.fromisoformat(st.session_state.selected_date)
     year, month = sel_date.year, sel_date.month
 
+    # 数据源切换
+    civ_dates_set = set(civ_dates)
+    acos_dates_set = set(acos_dates)
+
+    def _on_source_change():
+        st.session_state.active_source = st.session_state.source_selector
+
+    source_col1, source_col2 = st.columns(2)
+    with source_col1:
+        st.button(
+            "🏛 文明系统",
+            key="btn_civ",
+            type="primary" if st.session_state.active_source == "civilization" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "civilization"}),
+        )
+    with source_col2:
+        st.button(
+            "🧬 ACOS 2.1",
+            key="btn_acos",
+            type="primary" if st.session_state.active_source == "acos21" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "acos21"}),
+        )
+
+    active_source = st.session_state.active_source
+
     # 月份导航：◀ 年份下拉 月份下拉 ▶
     all_years = list(range(2014, date.today().year + 1))
     all_months = list(range(1, 13))
@@ -298,8 +334,20 @@ with st.sidebar:
                     st.write("")
                 else:
                     ds = f"{year}-{month:02d}-{day:02d}"
-                    has_data = ds in dates_set
+                    has_civ = ds in civ_dates_set
+                    has_acos = ds in acos_dates_set
+                    has_data = has_civ or has_acos
                     is_selected = ds == st.session_state.selected_date
+
+                    # 数据源指示点
+                    if has_civ and has_acos:
+                        dot = '<span style="font-size:8px;color:#10b981;">●</span><span style="font-size:8px;color:#60a5fa;">●</span>'
+                    elif has_civ:
+                        dot = '<span style="font-size:8px;color:#10b981;">●</span>'
+                    elif has_acos:
+                        dot = '<span style="font-size:8px;color:#60a5fa;">●</span>'
+                    else:
+                        dot = ""
 
                     if is_selected:
                         st.button(str(day), key=f"cal_{ds}", type="primary", use_container_width=True)
@@ -312,9 +360,13 @@ with st.sidebar:
                         else:
                             st.button(str(day), key=f"cal_{ds}", disabled=True, use_container_width=True)
 
+                    # 显示数据源指示点
+                    if dot and not is_selected:
+                        st.markdown(f"<div style='text-align:center;margin-top:-8px;'>{dot}</div>", unsafe_allow_html=True)
+
     # ===== Quick Stats =====
     selected_date = st.session_state.selected_date
-    df_for_stats = load_top20(selected_date) if selected_date in dates_set else None
+    df_for_stats = load_top20(selected_date, source=active_source) if selected_date in dates_set else None
 
     score_std = "--"
     top_bot_gap = "--"
@@ -350,6 +402,10 @@ with st.sidebar:
 
 # ===== 主区域 =====
 selected_date = st.session_state.selected_date
+active_source = st.session_state.active_source
+
+# 数据源标签
+source_label = "🏛 文明系统" if active_source == "civilization" else "🧬 ACOS 2.1"
 
 # 处理触发预测
 if st.session_state.get("trigger_predict"):
@@ -372,8 +428,9 @@ if st.session_state.get("trigger_predict"):
 
     if success:
         # 刷新可用日期
-        dates = load_available_dates()
-        dates_set = set(dates)
+        civ_dates = load_available_dates("civilization")
+        acos_dates = load_available_dates("acos21")
+        dates_set = set(civ_dates) | set(acos_dates)
         st.session_state.selected_date = predict_date
         st.success(f"**{predict_date}** 预测完成！")
         st.rerun()
@@ -389,11 +446,19 @@ if selected_date not in dates_set:
         st.warning(f"**{selected_date}** 暂无Top20数据：{reason}")
     st.stop()
 
-# 加载Top20数据
-df = load_top20(selected_date)
+# 加载Top20数据（按当前source）
+df = load_top20(selected_date, source=active_source)
 if df is None or df.is_empty():
-    st.error(f"加载 {selected_date} 的Top20数据失败")
-    st.stop()
+    # 当前source无数据，尝试另一个source
+    other_source = "acos21" if active_source == "civilization" else "civilization"
+    df = load_top20(selected_date, source=other_source)
+    if df is not None and not df.is_empty():
+        other_label = "🏛 文明系统" if other_source == "civilization" else "🧬 ACOS 2.1"
+        st.info(f"当前数据源 {source_label} 无此日数据，已自动切换到 {other_label}")
+        active_source = other_source
+    else:
+        st.error(f"加载 {selected_date} 的Top20数据失败（两套系统均无数据）")
+        st.stop()
 
 # ===== 从daily_summary获取每日市场环境 (解耦: 不依赖系统代码) =====
 regime = "unknown"
@@ -404,7 +469,7 @@ n_species = 0
 species_weights = {}
 
 # 从daily_summary.parquet获取当日regime (replay输出)
-summary_df = load_daily_summary()
+summary_df = load_daily_summary(source=active_source)
 if not summary_df.is_empty() and "date" in summary_df.columns:
     day_row = summary_df.filter(pl.col("date") == selected_date)
     if not day_row.is_empty():
@@ -518,7 +583,7 @@ else:
     strategy = "balanced"
 
 # ===== 物种名称映射 =====
-species_df = load_species_registry()
+species_df = load_species_registry(source=active_source)
 species_name_map = {}
 species_detail_map = {}
 
@@ -595,8 +660,10 @@ species_counts = df.group_by("species_name").len().sort("len", descending=True) 
 top_species = str(species_counts["species_name"][0]) if species_counts is not None and not species_counts.is_empty() else "-"
 
 niche_html = f'<span><span class="env-label">生态位</span><span class="env-value" style="color:#c084fc">{niche_sig}</span></span>' if niche_sig else ""
+source_badge = f'<span><span class="env-label">数据源</span><span class="env-value" style="color:#fbbf24">{source_label}</span></span>'
 env_html = f"""
 <div class="env-bar">
+    {source_badge}
     <span><span class="env-label">市场</span><span class="env-value" style="color:{regime_color.get(regime, '#94a3b8')}">{REGIME_LABELS.get(regime, regime)}</span></span>
     <span><span class="env-label">风险</span><span class="env-value" style="color:{risk_color.get(risk, '#94a3b8')}">{RISK_LABELS.get(risk, risk)}</span></span>
     <span><span class="env-label">策略</span><span class="env-value" style="color:{strategy_color.get(strategy, '#94a3b8')}">{STRATEGY_LABELS.get(strategy, strategy)}</span></span>

@@ -89,65 +89,95 @@ def load_trading_days_from_cs() -> set[str]:
     return _load_trading_days()
 
 
-def load_available_dates() -> list[str]:
+def load_available_dates(source: str = "civilization") -> list[str]:
     """加载所有有预测数据的日期列表（降序）
 
-    只返回storage/predictions/YYYYMMDD/top20.parquet实际存在的日期，
-    不从prediction_log获取（避免旧格式/伪造数据污染日历）
+    Args:
+        source: "civilization" 或 "acos21"，决定从哪个子目录读取
     """
     dates = set()
     pred_base = PATHS["predictions"]
 
-    # 1. 从 storage/predictions/ 日期目录获取（只检查top20.parquet存在）
-    if os.path.exists(pred_base):
-        for entry in os.listdir(pred_base):
-            entry_path = os.path.join(pred_base, entry)
+    # 按source确定子目录
+    if source == "acos21":
+        sub_dir = os.path.join(pred_base, "acos21")
+    else:
+        sub_dir = os.path.join(pred_base, "civilization")
+
+    # 1. 从子目录的YYYYMMDD/top20.parquet获取
+    if os.path.exists(sub_dir):
+        for entry in os.listdir(sub_dir):
+            entry_path = os.path.join(sub_dir, entry)
             if os.path.isdir(entry_path):
-                # 目录名格式: YYYYMMDD
                 if len(entry) == 8 and entry.isdigit():
                     top20_path = os.path.join(entry_path, "top20.parquet")
                     if os.path.isfile(top20_path):
                         dates.add(f"{entry[:4]}-{entry[4:6]}-{entry[6:8]}")
 
-    # 2. 从 top20_all.parquet 获取 (replay输出)
-    top20_all_path = os.path.join(pred_base, "top20_all.parquet")
-    if os.path.exists(top20_all_path):
-        try:
-            df = pl.read_parquet(top20_all_path, columns=["date"])
-            for d in df["date"].unique().to_list():
-                ds = str(d)[:10]
-                if "-" in ds:
-                    dates.add(ds)
-        except Exception:
-            pass
+    # 2. 兼容：旧格式 storage/predictions/YYYYMMDD/top20.parquet (仅civilization)
+    if source == "civilization":
+        if os.path.exists(pred_base):
+            for entry in os.listdir(pred_base):
+                entry_path = os.path.join(pred_base, entry)
+                if os.path.isdir(entry_path):
+                    if len(entry) == 8 and entry.isdigit():
+                        top20_path = os.path.join(entry_path, "top20.parquet")
+                        if os.path.isfile(top20_path):
+                            dates.add(f"{entry[:4]}-{entry[4:6]}-{entry[6:8]}")
 
-    # 3. 从 daily_summary.parquet 获取 (replay输出)
-    summary_path = os.path.join(pred_base, "daily_summary.parquet")
-    if os.path.exists(summary_path):
-        try:
-            df = pl.read_parquet(summary_path, columns=["date"])
-            for d in df["date"].unique().to_list():
-                ds = str(d)[:10]
-                if "-" in ds:
-                    dates.add(ds)
-        except Exception:
-            pass
+    # 3. 从 top20_all.parquet 获取 (acos21 replay输出)
+    if source == "acos21":
+        top20_all_path = os.path.join(pred_base, "acos21", "top20_all.parquet")
+        if not os.path.exists(top20_all_path):
+            top20_all_path = os.path.join(pred_base, "top20_all.parquet")
+        if os.path.exists(top20_all_path):
+            try:
+                df = pl.read_parquet(top20_all_path, columns=["date"])
+                for d in df["date"].unique().to_list():
+                    ds = str(d)[:10]
+                    if "-" in ds:
+                        dates.add(ds)
+            except Exception:
+                pass
+
+    # 4. 从 daily_summary.parquet 获取
+    if source == "acos21":
+        summary_path = os.path.join(pred_base, "acos21", "daily_summary.parquet")
+        if not os.path.exists(summary_path):
+            summary_path = os.path.join(pred_base, "daily_summary.parquet")
+        if os.path.exists(summary_path):
+            try:
+                df = pl.read_parquet(summary_path, columns=["date"])
+                for d in df["date"].unique().to_list():
+                    ds = str(d)[:10]
+                    if "-" in ds:
+                        dates.add(ds)
+            except Exception:
+                pass
 
     return sorted(dates, reverse=True)
 
 
-def load_top20(date_str: str) -> Optional[pl.DataFrame]:
+def load_top20(date_str: str, source: str = "civilization") -> Optional[pl.DataFrame]:
     """加载指定日期的Top20数据
 
-    只从storage/predictions/读取，不从prediction_log重建（避免伪造数据）
+    Args:
+        date_str: 日期字符串 YYYY-MM-DD
+        source: "civilization" 或 "acos21"
     """
     date_compact = date_str.replace("-", "")
     pred_base = PATHS["predictions"]
 
     df = None
 
-    # 1. 日期目录格式: storage/predictions/YYYYMMDD/top20.parquet
-    dir_path = os.path.join(pred_base, date_compact)
+    # 按source确定子目录
+    if source == "acos21":
+        sub_dir = os.path.join(pred_base, "acos21")
+    else:
+        sub_dir = os.path.join(pred_base, "civilization")
+
+    # 1. 子目录格式: storage/predictions/{source}/YYYYMMDD/top20.parquet
+    dir_path = os.path.join(sub_dir, date_compact)
     if os.path.isdir(dir_path):
         for f in ["top20.parquet", "top20_latest.parquet"]:
             fp = os.path.join(dir_path, f)
@@ -155,23 +185,33 @@ def load_top20(date_str: str) -> Optional[pl.DataFrame]:
                 df = pl.read_parquet(fp)
                 break
 
-    # 2. 精确日期文件
+    # 2. 兼容旧格式: storage/predictions/YYYYMMDD/top20.parquet (仅civilization)
+    if df is None and source == "civilization":
+        dir_path = os.path.join(pred_base, date_compact)
+        if os.path.isdir(dir_path):
+            for f in ["top20.parquet", "top20_latest.parquet"]:
+                fp = os.path.join(dir_path, f)
+                if os.path.exists(fp):
+                    df = pl.read_parquet(fp)
+                    break
+
+    # 3. 精确日期文件
     if df is None:
-        exact_file = os.path.join(pred_base, f"top20_{date_compact}.parquet")
+        exact_file = os.path.join(sub_dir, f"top20_{date_compact}.parquet")
         if os.path.exists(exact_file):
             df = pl.read_parquet(exact_file)
 
-    # 3. 带时间戳的文件（取最新的）
-    if df is None and os.path.exists(pred_base):
+    # 4. 带时间戳的文件（取最新的）
+    if df is None and os.path.exists(sub_dir):
         candidates = []
-        for f in os.listdir(pred_base):
+        for f in os.listdir(sub_dir):
             if f.startswith(f"top20_{date_compact}_") and f.endswith(".parquet"):
                 candidates.append(f)
         if candidates:
             latest = sorted(candidates)[-1]
-            df = pl.read_parquet(os.path.join(pred_base, latest))
+            df = pl.read_parquet(os.path.join(sub_dir, latest))
 
-    # 修正名称：用最新的SymbolNameMap替换（修复XD/XR截断等问题）
+    # 修正名称：用最新的SymbolNameMap替换
     if df is not None and "symbol" in df.columns and "name" in df.columns:
         try:
             from engines.universe.symbol_name_map import SymbolNameMap
@@ -465,13 +505,21 @@ def load_closes_on_date(date_str: str, symbols: list[str]) -> dict[str, float]:
 # 文明数据
 # ===================================================================
 
-def load_species_registry() -> pl.DataFrame:
-    """加载物种注册表 — 优先从predictions/读取(replay输出)，回退到species/"""
-    # 1. 从 predictions/ 读取 (replay输出)
-    df = _safe_read_parquet(os.path.join(PATHS["predictions"], "species_registry.parquet"))
-    if df is not None and not df.is_empty():
-        return df
-    # 2. 回退到 species/
+def load_species_registry(source: str = "civilization") -> pl.DataFrame:
+    """加载物种注册表
+
+    Args:
+        source: "civilization" → 从species/读取, "acos21" → 从predictions/acos21/读取
+    """
+    if source == "acos21":
+        # ACOS 2.1物种注册表
+        df = _safe_read_parquet(os.path.join(PATHS["predictions"], "acos21", "species_registry.parquet"))
+        if df is not None and not df.is_empty():
+            return df
+        df = _safe_read_parquet(os.path.join(PATHS["predictions"], "species_registry.parquet"))
+        if df is not None and not df.is_empty():
+            return df
+    # 旧文明系统物种注册表
     df = _safe_read_parquet(os.path.join(PATHS["species"], "species_registry.parquet"))
     return df if df is not None else pl.DataFrame()
 
@@ -518,8 +566,16 @@ def load_prediction_log() -> pl.DataFrame:
     return df if df is not None else pl.DataFrame()
 
 
-def load_daily_summary() -> pl.DataFrame:
-    """加载每日汇总数据 (replay输出的daily_summary.parquet)"""
+def load_daily_summary(source: str = "acos21") -> pl.DataFrame:
+    """加载每日汇总数据
+
+    Args:
+        source: "acos21" → 从predictions/acos21/读取, "civilization" → 从predictions/读取
+    """
+    if source == "acos21":
+        df = _safe_read_parquet(os.path.join(PATHS["predictions"], "acos21", "daily_summary.parquet"))
+        if df is not None and not df.is_empty():
+            return df
     df = _safe_read_parquet(os.path.join(PATHS["predictions"], "daily_summary.parquet"))
     return df if df is not None else pl.DataFrame()
 
