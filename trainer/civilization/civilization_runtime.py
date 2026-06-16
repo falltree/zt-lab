@@ -1985,7 +1985,7 @@ class CivilizationRuntime:
 
         # Save to storage/predictions/civilization/{date}/top20.parquet
         civ_dir = PathGuard.get_predictions_path("civilization", dir_date)
-        PathGuard.ensure_dir(str(civ_dir))
+        PathGuard.ensure_dir(civ_dir)
         civ_pred_path = civ_dir / "top20.parquet"
         PathGuard.write_parquet(top_n_df, civ_pred_path)
 

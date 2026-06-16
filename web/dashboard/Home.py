@@ -364,41 +364,21 @@ with st.sidebar:
                     if dot and not is_selected:
                         st.markdown(f"<div style='text-align:center;margin-top:-8px;'>{dot}</div>", unsafe_allow_html=True)
 
-    # ===== Quick Stats =====
-    selected_date = st.session_state.selected_date
-    df_for_stats = load_top20(selected_date, source=active_source) if selected_date in dates_set else None
+    # ===== 回到最新日期按钮 =====
+    # 找到当前数据源的最新日期
+    source_dates = civ_dates if active_source == "civilization" else acos_dates
+    latest_date = source_dates[0] if source_dates else dates[0] if dates else None
 
-    score_std = "--"
-    top_bot_gap = "--"
-    health_status = "--"
-    health_cls = ""
-
-    if df_for_stats is not None and not df_for_stats.is_empty() and "score" in df_for_stats.columns:
-        scores = df_for_stats["score"].drop_nulls().to_list()
-        if scores:
-            import statistics
-            score_std = f"{statistics.stdev(scores):.6f}" if len(scores) > 1 else "--"
-            top20_mean = sum(scores) / len(scores)
-            top_bot_gap = f"{top20_mean:.6f}"
-            health_status = "正常" if top20_mean > 0.05 else "警告"
-            health_cls = "health-ok" if top20_mean > 0.05 else "health-bad"
-
-    st.markdown(f"""
-    <div class="sidebar-stats">
-        <div class="stat-row">
-            <span class="stat-label">评分标准差</span>
-            <span class="stat-value">{score_std}</span>
+    if latest_date and st.session_state.selected_date != latest_date:
+        if st.button("⏩ 回到最新日期", key="btn_latest_date", use_container_width=True, type="primary"):
+            st.session_state.selected_date = latest_date
+            st.rerun()
+    elif latest_date:
+        st.markdown(f"""
+        <div style='text-align:center;padding:8px;color:#64748b;font-size:12px;'>
+            已是最新: {latest_date}
         </div>
-        <div class="stat-row">
-            <span class="stat-label">顶底差距</span>
-            <span class="stat-value">{top_bot_gap}</span>
-        </div>
-        <div class="stat-row">
-            <span class="stat-label">健康度</span>
-            <span class="stat-value {health_cls}">{health_status}</span>
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
 
 # ===== 主区域 =====
 selected_date = st.session_state.selected_date
