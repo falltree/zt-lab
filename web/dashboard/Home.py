@@ -426,19 +426,18 @@ if selected_date not in dates_set:
         st.warning(f"**{selected_date}** 暂无Top20数据：{reason}")
     st.stop()
 
-# 加载Top20数据（按当前source）
+# 加载Top20数据（按当前source，不自动fallback）
 df = load_top20(selected_date, source=active_source)
 if df is None or df.is_empty():
-    # 当前source无数据，尝试另一个source
+    # 当前source无此日数据，明确提示
     other_source = "acos21" if active_source == "civilization" else "civilization"
-    df = load_top20(selected_date, source=other_source)
-    if df is not None and not df.is_empty():
+    other_df = load_top20(selected_date, source=other_source)
+    if other_df is not None and not other_df.is_empty():
         other_label = "🏛 ACOS v2" if other_source == "civilization" else "🧬 ACOS 2.1"
-        st.info(f"当前数据源 {source_label} 无此日数据，已自动切换到 {other_label}")
-        active_source = other_source
+        st.warning(f"{source_label} 暂无 **{selected_date}** 的数据。{other_label} 有此日数据，请切换数据源查看。")
     else:
-        st.error(f"加载 {selected_date} 的Top20数据失败（两套系统均无数据）")
-        st.stop()
+        st.error(f"两套系统均无 **{selected_date}** 的Top20数据")
+    st.stop()
 
 # ===== 从daily_summary获取每日市场环境 (解耦: 不依赖系统代码) =====
 regime = "unknown"
