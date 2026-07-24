@@ -94,52 +94,11 @@ class CSEngine:
     def _filter_universe(df: pl.DataFrame, freq: str = "daily") -> pl.DataFrame:
         """过滤不可交易股票：ST/退市/北交所/新股/停牌。
 
-        仅对日线数据过滤，60分钟数据不过滤（60min用于训练特征构建）。
-
-        过滤规则:
-        1. 静态排除: ST + 退市 + 北交所 + 新股 (来自metadata)
-        2. 动态排除: 停牌股 (vol=0，当日无成交)
+        委托给UniverseEngine.filter_universe_rows共享方法，
+        确保factor和CS引擎使用完全相同的过滤逻辑。
         """
-        if freq != "daily":
-            return df
-
-        try:
-            from engines.universe.universe_engine import UniverseEngine
-            meta = UniverseEngine.get_metadata()
-
-            if meta is None or meta.is_empty():
-                logger.warning("CS universe filter: no metadata available, skipping filter")
-                # 即使没有metadata，仍然过滤停牌股
-                df = CSEngine._filter_suspended(df)
-                return df
-
-            # 构建不可交易股票集合：ST + 退市 + 北交所 + 新股
-            excluded = meta.filter(
-                pl.col("is_st")
-                | pl.col("name").str.contains("退")
-                | pl.col("is_bj")
-                | pl.col("is_new_stock")
-            )
-            excluded_symbols = set(excluded["symbol"].to_list())
-
-            before = df.height
-            if excluded_symbols:
-                df = df.filter(~pl.col("symbol").is_in(excluded_symbols))
-
-            # 动态过滤: 停牌股 (vol=0)
-            df = CSEngine._filter_suspended(df)
-
-            removed = before - df.height
-            if removed > 0:
-                logger.info(f"  CS universe filter: {before} → {df.height} (removed {removed} ST/退市/北交所/新股/停牌)")
-
-            return df
-
-        except Exception as e:
-            logger.warning(f"CS universe filter failed: {e}, skipping filter")
-            # 即使metadata失败，仍然过滤停牌股
-            df = CSEngine._filter_suspended(df)
-            return df
+        from engines.universe.universe_engine import UniverseEngine
+        return UniverseEngine.filter_universe_rows(df, freq)
 
     @staticmethod
     def _filter_suspended(df: pl.DataFrame) -> pl.DataFrame:

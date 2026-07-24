@@ -30,8 +30,17 @@ import polars as pl
 from components.data_loader import (
     load_top20, load_available_dates, load_latest_closes, load_closes_on_date,
     load_allocation_history, load_prediction_log, load_species_registry, load_genome_registry,
-    load_trading_days_from_cs, load_daily_summary,
+    load_trading_days_from_cs, load_daily_summary, load_pullback_signals, load_sell_signals, search_stock,
 )
+
+# 缓存收盘价加载，避免每次交互重复扫描通达信文件
+@st.cache_data(ttl=60, show_spinner=False)
+def _cached_closes_on_date(target_date: str, symbols_tuple: tuple) -> dict:
+    return load_closes_on_date(target_date, list(symbols_tuple))
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _cached_latest_closes(symbols_tuple: tuple) -> dict:
+    return load_latest_closes(list(symbols_tuple))
 from components.metrics_cards import REGIME_LABELS, RISK_LABELS, STRATEGY_LABELS, SPECIES_TYPE_LABELS
 from components.theme import apply_dark_theme
 
@@ -47,16 +56,19 @@ st.markdown("""
     font-weight: 500 !important; min-height: 32px !important; padding: 4px 2px !important;
     line-height: 1.2 !important; box-shadow: none !important; transition: all 0.15s !important;
 }
+/* 有数据的按钮 — 绿色 */
 [data-testid="stSidebar"] .stButton button:not([disabled]):not([kind="primary"]):not([aria-label="◀"]):not([aria-label="▶"]):not([aria-label*="月"]) {
     background: linear-gradient(135deg, #059669, #10b981) !important; color: white !important; font-weight: 700 !important;
 }
 [data-testid="stSidebar"] .stButton button:not([disabled]):not([kind="primary"]):not([aria-label="◀"]):not([aria-label="▶"]):not([aria-label*="月"]):hover {
     background: linear-gradient(135deg, #047857, #059669) !important; box-shadow: 0 3px 8px rgba(16,185,129,0.4) !important;
 }
+/* 选中按钮 — 蓝色 */
 [data-testid="stSidebar"] .stButton button[kind="primary"] {
     background: linear-gradient(135deg, #3b82f6, #2563eb) !important; color: white !important;
     font-weight: 700 !important; box-shadow: 0 3px 8px rgba(59,130,246,0.5) !important;
 }
+/* 禁用按钮 — 灰色 */
 [data-testid="stSidebar"] .stButton button:disabled {
     background: #334155 !important; color: #64748b !important; cursor: default !important; opacity: 1 !important;
 }
@@ -67,13 +79,6 @@ st.markdown("""
 
 /* 侧边栏年月下拉框字体 */
 [data-testid="stSidebar"] div[data-testid="stSelectbox"] label { display: none !important; }
-[data-testid="stSidebar"] div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {
-    font-size: 18px !important; font-weight: 600 !important; color: #f1f5f9 !important;
-    min-height: 36px !important;
-}
-[data-testid="stSidebar"] div[data-testid="stSelectbox"] div[data-baseweb="select"] svg {
-    width: 20px !important; height: 20px !important;
-}
 
 /* 侧边栏 Quick Stats */
 .sidebar-stats { background: #0f172a; border-radius: 10px; padding: 12px 16px; margin-top: 12px; }
@@ -102,16 +107,16 @@ st.markdown("""
 .stock-table tbody tr:hover { background: #334155; }
 .stock-table .rank-cell { font-weight: 700; font-size: 16px; }
 .stock-table .rank-1 { color: #fbbf24; } .stock-table .rank-2 { color: #d1d5db; } .stock-table .rank-3 { color: #f97316; }
-.stock-table .code-cell { color: #60a5fa; font-size: 16px; font-weight: 600; }
+.stock-table .code-cell { color: #60a5fa; font-size: 18px; font-weight: 600; }
 .stock-table .name-cell { font-weight: 600; font-size: 16px; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stock-table .species-cell { color: #93c5fd; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stock-table .score-positive { color: #10b981; font-size: 16px; font-weight: 600; }
 .stock-table .score-neutral { color: #60a5fa; font-size: 16px; }
 .stock-table .score-low { color: #94a3b8; font-size: 16px; }
-.stock-table .close-cell { color: #e2e8f0; font-size: 16px; font-weight: 500; }
-.stock-table .change-up { color: #ef4444; font-weight: 600; font-size: 16px; }
-.stock-table .change-down { color: #10b981; font-weight: 600; font-size: 16px; }
-.stock-table .change-flat { color: #94a3b8; font-size: 16px; }
+.stock-table .close-cell { color: #e2e8f0; font-size: 18px; font-weight: 500; }
+.stock-table .change-up { color: #ef4444; font-weight: 600; font-size: 18px; }
+.stock-table .change-down { color: #10b981; font-weight: 600; font-size: 18px; }
+.stock-table .change-flat { color: #94a3b8; font-size: 18px; }
 
 /* 物种详情卡片 */
 .species-detail-card { background: #0f172a; border-radius: 10px; padding: 16px; margin-bottom: 12px; border: 1px solid #334155; }
@@ -131,17 +136,42 @@ st.markdown("""
 .species-detail-card .factor-chip.event { background: rgba(245,158,11,0.15); border: 1px solid rgba(245,158,11,0.3); color: #fbbf24; }
 .species-detail-card .factor-chip.combo_event { background: rgba(139,92,246,0.15); border: 1px solid rgba(139,92,246,0.3); color: #a78bfa; }
 .species-detail-card .factor-logic { font-size: 13px; color: #94a3b8; margin-top: 6px; line-height: 1.5; }
+
+/* 导航按钮样式 */
+.nav-bar {
+    display: flex; gap: 12px; padding: 6px 0;
+}
+.nav-bar a {
+    display: inline-block; padding: 6px 24px; border-radius: 6px; font-size: 16px; font-weight: 700;
+    text-decoration: none; line-height: 1.5;
+}
+.nav-top20 { background: linear-gradient(135deg,#1e3a5f,#1e40af); color: #93c5fd; border: 1px solid #3b82f6; }
+.nav-top20:hover { background: linear-gradient(135deg,#1e40af,#2563eb); color: #bfdbfe; }
+.nav-pullback { background: linear-gradient(135deg,#3b1f0b,#92400e); color: #fbbf24; border: 1px solid #f59e0b; }
+.nav-pullback:hover { background: linear-gradient(135deg,#92400e,#b45309); color: #fde68a; }
+
+/* 侧边栏搜索框字体放大 */
+[data-testid="stSidebar"] input[data-testid="stTextInput"] {
+    font-size: 18px !important; min-height: 42px !important;
+}
+[data-testid="stSidebar"] input[data-testid="stTextInput"]::placeholder {
+    font-size: 16px !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
 # ===== 数据加载 =====
-# 加载两套系统的可用日期
+# 加载各数据源的可用日期
 civ_dates = load_available_dates("civilization")
 acos_dates = load_available_dates("acos21")
+vanguard_dates = load_available_dates("vanguard")
+v4_dates = load_available_dates("v4")
+v8_dates = load_available_dates("v8")
+reversal_dates = load_available_dates("reversal")
 trading_days = load_trading_days_from_cs()  # CS数据覆盖的所有交易日
 
-# 合并两套日期用于日历显示
-all_dates_set = set(civ_dates) | set(acos_dates)
+# 合并所有日期用于日历显示
+all_dates_set = set(civ_dates) | set(acos_dates) | set(vanguard_dates) | set(v4_dates) | set(v8_dates) | set(reversal_dates)
 dates = sorted(all_dates_set, reverse=True)
 
 if not dates and not trading_days:
@@ -152,36 +182,124 @@ dates_set = all_dates_set
 
 # ===== 判断日期是否可预测 =====
 def _is_future_date(ds: str) -> bool:
-    """判断是否为未来日期（当天20点前也算未来）"""
+    """判断是否为未来日期（当天19点前也算未来，因为收盘数据未同步）"""
     today = date.today()
     target = date.fromisoformat(ds)
     if target > today:
         return True
     if target == today:
         now = datetime.now()
-        if now.hour < 20:
+        if now.hour < 19:  # 19点前数据尚未同步完成
             return True
     return False
+
+def _is_weekend(ds: str) -> bool:
+    """判断是否为周末"""
+    target = date.fromisoformat(ds)
+    return target.weekday() >= 5
 
 def _has_cs_data(ds: str) -> bool:
     """判断该日期是否有CS数据（即数据已更新）"""
     return ds in trading_days
 
-def _can_predict(ds: str) -> tuple[bool, str]:
-    """判断该日期是否可以触发预测，返回 (can_predict, reason)
+def _has_top20_data(ds: str) -> bool:
+    """判断该日期是否已有top20数据（任一系统）"""
+    return ds in dates_set
 
-    可预测条件:
-    1. 是交易日且有CS数据
-    2. 不是未来日期
+def _classify_date(ds: str) -> tuple[str, str]:
+    """分类日期，返回 (category, detail)
+
+    分类:
+    - "has_data": 已有top20数据，直接显示
+    - "can_predict": 交易日且有CS数据，可直接预测
+    - "need_update": 交易日但缺CS数据，需先update（仅限今天或历史日期）
+    - "non_trading": 非交易日（周末/节假日）
+    - "future_no_data": 未来交易日，CS数据尚未生成（仅限今天收盘前）
+    - "future_unavailable": 未来日期（非今天），无法预测
+    - "future_non_trading": 未来非交易日
     """
-    if _is_future_date(ds):
-        return False, "未来日期，数据尚未生成"
-    if not _has_cs_data(ds):
-        return False, "非交易日或数据未更新，请先执行 dh update"
-    return True, ""
+    is_future = _is_future_date(ds)
+    is_weekend_day = _is_weekend(ds)
+    today = date.today()
+    target = date.fromisoformat(ds)
+    is_today_future = is_future and target == today  # 今天但收盘前
+
+    # 未来日期（非今天）→ 不可预测
+    if is_future and not is_today_future:
+        if is_weekend_day:
+            return "future_non_trading", "未来非交易日（周末），无法预测"
+        else:
+            return "future_unavailable", "未来日期，市场尚未交易"
+
+    # 今天收盘前（19点前）→ 不可预测，数据尚未同步
+    if is_today_future:
+        if is_weekend_day:
+            return "future_non_trading", "今日为周末，非交易日"
+        return "future_unavailable", "今日19点后可更新数据并预测"
+
+    # 历史日期
+    if _has_top20_data(ds):
+        return "has_data", "已有预测数据"
+
+    if _has_cs_data(ds):
+        return "can_predict", "交易日，CS数据已就绪，可预测"
+
+    if is_weekend_day:
+        return "non_trading", "周末，非交易日"
+
+    # 历史日期，非周末但无CS数据 → 可能是节假日或数据未更新
+    nearby_has_cs = False
+    for offset in range(1, 5):
+        for d in [target - timedelta(days=offset), target + timedelta(days=offset)]:
+            if str(d) in trading_days:
+                nearby_has_cs = True
+                break
+        if nearby_has_cs:
+            break
+
+    if nearby_has_cs:
+        return "non_trading", "节假日，非交易日"
+    else:
+        return "need_update", "交易日但数据未更新，需先执行 dh update"
+
+def _run_datahub_update() -> bool:
+    """执行datahub update all + update-index"""
+    try:
+        # Step 1: update all
+        cmd = [sys.executable, "datahub.py", "update", "all"]
+        result = subprocess.run(
+            cmd, capture_output=True, text=True,
+            cwd="/home/falltree/zt-lab",
+            timeout=600,
+        )
+        if result.returncode != 0:
+            st.error(f"datahub update 失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
+            return False
+
+        # Step 2: update-index
+        cmd = [sys.executable, "datahub.py", "update-index"]
+        result = subprocess.run(
+            cmd, capture_output=True, text=True,
+            cwd="/home/falltree/zt-lab",
+            timeout=300,
+        )
+        # update-index失败不终止，仅warning
+        if result.returncode != 0:
+            st.warning(f"update-index 失败（不影响核心预测）: {result.stderr[-200:] if result.stderr else ''}")
+
+        return True
+    except subprocess.TimeoutExpired:
+        st.error("datahub update 超时（10分钟），请手动执行")
+        return False
+    except Exception as e:
+        st.error(f"datahub update 执行异常: {e}")
+        return False
 
 def _run_prediction(ds: str) -> bool:
-    """触发指定日期的预测，返回是否成功"""
+    """触发指定日期的预测（ACOS v2 + ACOS 2.1），返回是否成功"""
+    success = True
+
+    # ACOS v2 (Hunter因子排名)
     try:
         cmd = [
             sys.executable, "trainhub.py",
@@ -193,17 +311,37 @@ def _run_prediction(ds: str) -> bool:
             cwd="/home/falltree/zt-lab",
             timeout=300,
         )
-        if result.returncode == 0:
-            return True
-        else:
-            st.error(f"预测失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
-            return False
+        if result.returncode != 0:
+            st.error(f"ACOS v2 预测失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
+            success = False
     except subprocess.TimeoutExpired:
-        st.error("预测超时（5分钟），请手动执行")
-        return False
+        st.error("ACOS v2 预测超时（5分钟）")
+        success = False
     except Exception as e:
-        st.error(f"预测执行异常: {e}")
-        return False
+        st.error(f"ACOS v2 预测异常: {e}")
+        success = False
+
+    # ACOS 2.1 (多物种动态分配)
+    try:
+        cmd = [
+            sys.executable, "trainhub.py",
+            "civilization", "v21-predict",
+            "--date", ds,
+        ]
+        result = subprocess.run(
+            cmd, capture_output=True, text=True,
+            cwd="/home/falltree/zt-lab",
+            timeout=300,
+        )
+        if result.returncode != 0:
+            st.error(f"ACOS 2.1 预测失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
+            # v2.1失败不标记整体失败，v2成功即可
+    except subprocess.TimeoutExpired:
+        st.error("ACOS 2.1 预测超时（5分钟）")
+    except Exception as e:
+        st.error(f"ACOS 2.1 预测异常: {e}")
+
+    return success
 
 # ===== 辅助函数 =====
 def _first_date_with_data(year: int, month: int) -> str:
@@ -234,12 +372,23 @@ def _sync_selectbox_to_date():
     st.session_state.sel_year = new_date.year
     st.session_state.sel_month = new_date.month - 1  # 0-indexed for selectbox
 
+def _get_scroll_target_for_date_change():
+    """日期切换时，根据当前所在区域决定滚动目标"""
+    last = st.session_state.get("last_nav", "")
+    if last == "pullback":
+        return "pullback-section"
+    elif last == "sellguard":
+        return "sellguard-section"
+    else:
+        return "top20-section"
+
 def _prev_month():
     cur = date.fromisoformat(st.session_state.selected_date)
     y, m = cur.year, cur.month
     ny, nm = (y - 1, 12) if m == 1 else (y, m - 1)
     first_d = _first_date_with_data(ny, nm)
     st.session_state.selected_date = first_d if first_d else _last_trading_day_in_month(ny, nm)
+    st.session_state.scroll_target = _get_scroll_target_for_date_change()
     _sync_selectbox_to_date()
 
 def _next_month():
@@ -248,6 +397,7 @@ def _next_month():
     ny, nm = (y + 1, 1) if m == 12 else (y, m + 1)
     first_d = _first_date_with_data(ny, nm)
     st.session_state.selected_date = first_d if first_d else _last_trading_day_in_month(ny, nm)
+    st.session_state.scroll_target = _get_scroll_target_for_date_change()
     _sync_selectbox_to_date()
 
 def _on_year_change():
@@ -255,42 +405,84 @@ def _on_year_change():
     cur = date.fromisoformat(st.session_state.selected_date)
     first_d = _first_date_with_data(new_year, cur.month)
     st.session_state.selected_date = first_d if first_d else _last_trading_day_in_month(new_year, cur.month)
+    st.session_state.scroll_target = _get_scroll_target_for_date_change()
 
 def _on_month_change():
     new_month = st.session_state.sel_month + 1
     cur = date.fromisoformat(st.session_state.selected_date)
     first_d = _first_date_with_data(cur.year, new_month)
     st.session_state.selected_date = first_d if first_d else _last_trading_day_in_month(cur.year, new_month)
+    st.session_state.scroll_target = _get_scroll_target_for_date_change()
 
 def _select_cal_day(ds):
     st.session_state.selected_date = ds
+    st.session_state.scroll_target = _get_scroll_target_for_date_change()
     _sync_selectbox_to_date()
 
 def _select_cal_day_predict(ds):
     st.session_state.selected_date = ds
     st.session_state.trigger_predict = ds
+    st.session_state.scroll_target = _get_scroll_target_for_date_change()
     _sync_selectbox_to_date()
 
 # ===== 侧边栏：日历 + Quick Stats =====
 with st.sidebar:
+    # ===== 搜索框（置顶） =====
+    def _on_search_change():
+        """回车触发搜索"""
+        val = st.session_state.stock_search
+        if val and val.strip():
+            st.session_state.search_query = val.strip()
+            st.session_state.scroll_target = "search-section"
+
+    search_col, btn_col = st.columns([5, 1])
+    with search_col:
+        st.text_input("🔍 搜索股票", placeholder="输入代码或名称，回车搜索", key="stock_search", label_visibility="collapsed", on_change=_on_search_change)
+    with btn_col:
+        if st.button("🔍", key="btn_search", use_container_width=True):
+            val = st.session_state.get("stock_search", "")
+            if val and val.strip():
+                st.session_state.search_query = val.strip()
+                st.session_state.scroll_target = "search-section"
+
+    # ===== 快捷导航 =====
+    _last_nav = st.session_state.get("last_nav", "")
+    nav1, nav2, nav3 = st.columns(3)
+    with nav1:
+        st.button("📍 Top20", key="nav_top20", use_container_width=True,
+                   type="primary" if _last_nav == "top20" else "secondary",
+                   on_click=lambda: st.session_state.update({"scroll_target": "top20-section", "last_nav": "top20"}))
+    with nav2:
+        st.button("🔄 回调买点", key="nav_pullback", use_container_width=True,
+                   type="primary" if _last_nav == "pullback" else "secondary",
+                   on_click=lambda: st.session_state.update({"scroll_target": "pullback-section", "last_nav": "pullback"}))
+    with nav3:
+        st.button("🛡️ 卖出守卫", key="nav_sellguard", use_container_width=True,
+                   type="primary" if _last_nav == "sellguard" else "secondary",
+                   on_click=lambda: st.session_state.update({"scroll_target": "sellguard-section", "last_nav": "sellguard"}))
+
     sel_date = date.fromisoformat(st.session_state.selected_date)
     year, month = sel_date.year, sel_date.month
 
     # 数据源切换
     civ_dates_set = set(civ_dates)
     acos_dates_set = set(acos_dates)
+    vanguard_dates_set = set(vanguard_dates)
+    v4_dates_set = set(v4_dates)
+    v8_dates_set = set(v8_dates)
+    reversal_dates_set = set(reversal_dates)
 
     def _on_source_change():
         st.session_state.active_source = st.session_state.source_selector
 
-    source_col1, source_col2 = st.columns(2)
+    source_col1, source_col2, source_col3 = st.columns(3)
     with source_col1:
         st.button(
             "🏛 ACOS v2",
             key="btn_civ",
             type="primary" if st.session_state.active_source == "civilization" else "secondary",
             use_container_width=True,
-            on_click=lambda: st.session_state.update({"active_source": "civilization"}),
+            on_click=lambda: st.session_state.update({"active_source": "civilization", "scroll_target": "top20-section", "last_nav": "top20"}),
         )
     with source_col2:
         st.button(
@@ -298,7 +490,42 @@ with st.sidebar:
             key="btn_acos",
             type="primary" if st.session_state.active_source == "acos21" else "secondary",
             use_container_width=True,
-            on_click=lambda: st.session_state.update({"active_source": "acos21"}),
+            on_click=lambda: st.session_state.update({"active_source": "acos21", "scroll_target": "top20-section", "last_nav": "top20"}),
+        )
+    with source_col3:
+        st.button(
+            "🚀 Vanguard",
+            key="btn_vanguard",
+            type="primary" if st.session_state.active_source == "vanguard" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "vanguard", "scroll_target": "top20-section", "last_nav": "top20"}),
+        )
+    # 第二行：V4 / V8 实验数据源
+    exp_col1, exp_col2, exp_col3 = st.columns(3)
+    with exp_col1:
+        st.button(
+            "🔥 V4",
+            key="btn_v4",
+            type="primary" if st.session_state.active_source == "v4" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "v4", "scroll_target": "top20-section", "last_nav": "top20"}),
+        )
+    with exp_col2:
+        st.button(
+            "⚡ V8",
+            key="btn_v8",
+            type="primary" if st.session_state.active_source == "v8" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "v8", "scroll_target": "top20-section", "last_nav": "top20"}),
+        )
+    with exp_col3:
+        st.button(
+            "🛡️ 逆势",
+            key="btn_reversal",
+            type="primary" if st.session_state.active_source == "reversal" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "reversal", "scroll_target": "top20-section", "last_nav": "top20"}),
+            help="逆势物种 V6d (生产版本): V5g (V4-l+SMX生命线+大角度惩罚) + 33因子强共振OR硬过滤 (mdi_el/rsi1_eh/jzd_tdn) + 加权. 跨期 top20 +0.85%, big_dn 3.2%; 7月 +5.08%, big_dn 1.2%. V6e 分层选股已回退. 长期可用物种, 不限于7月",
         )
 
     active_source = st.session_state.active_source
@@ -336,42 +563,46 @@ with st.sidebar:
                     ds = f"{year}-{month:02d}-{day:02d}"
                     has_civ = ds in civ_dates_set
                     has_acos = ds in acos_dates_set
-                    has_data = has_civ or has_acos
+                    has_vanguard = ds in vanguard_dates_set
+                    has_v4 = ds in v4_dates_set
+                    has_v8 = ds in v8_dates_set
+                    has_reversal = ds in reversal_dates_set
+                    has_data = has_civ or has_acos or has_vanguard or has_v4 or has_v8 or has_reversal
                     is_selected = ds == st.session_state.selected_date
-
-                    # 数据源指示点
-                    if has_civ and has_acos:
-                        dot = '<span style="font-size:8px;color:#10b981;">●</span><span style="font-size:8px;color:#60a5fa;">●</span>'
-                    elif has_civ:
-                        dot = '<span style="font-size:8px;color:#10b981;">●</span>'
-                    elif has_acos:
-                        dot = '<span style="font-size:8px;color:#60a5fa;">●</span>'
-                    else:
-                        dot = ""
 
                     if is_selected:
                         st.button(str(day), key=f"cal_{ds}", type="primary", use_container_width=True)
                     elif has_data:
                         st.button(str(day), key=f"cal_{ds}", on_click=_select_cal_day, args=(ds,), use_container_width=True)
                     else:
-                        can_predict, reason = _can_predict(ds)
-                        if can_predict:
+                        cat, detail = _classify_date(ds)
+                        if cat in ("can_predict", "need_update"):
+                            # 可预测的日期 — 可点击（绿色），触发预测
                             st.button(str(day), key=f"cal_{ds}", on_click=_select_cal_day_predict, args=(ds,), use_container_width=True)
                         else:
+                            # 非交易日或未来日期 — 灰色禁用
                             st.button(str(day), key=f"cal_{ds}", disabled=True, use_container_width=True)
-
-                    # 显示数据源指示点
-                    if dot and not is_selected:
-                        st.markdown(f"<div style='text-align:center;margin-top:-8px;'>{dot}</div>", unsafe_allow_html=True)
 
     # ===== 回到最新日期按钮 =====
     # 找到当前数据源的最新日期
-    source_dates = civ_dates if active_source == "civilization" else acos_dates
+    if active_source == "civilization":
+        source_dates = civ_dates
+    elif active_source == "vanguard":
+        source_dates = vanguard_dates
+    elif active_source == "v4":
+        source_dates = v4_dates
+    elif active_source == "v8":
+        source_dates = v8_dates
+    elif active_source == "reversal":
+        source_dates = reversal_dates
+    else:
+        source_dates = acos_dates
     latest_date = source_dates[0] if source_dates else dates[0] if dates else None
 
     if latest_date and st.session_state.selected_date != latest_date:
         if st.button("⏩ 回到最新日期", key="btn_latest_date", use_container_width=True, type="primary"):
             st.session_state.selected_date = latest_date
+            st.session_state.scroll_target = _get_scroll_target_for_date_change()
             st.rerun()
     elif latest_date:
         st.markdown(f"""
@@ -380,30 +611,100 @@ with st.sidebar:
         </div>
         """, unsafe_allow_html=True)
 
+    st.divider()
+    if st.button("🧪 实验页面", key="btn_experiment", use_container_width=True,
+                 help="V4/V8猎手因子 + Range v1.1 震荡 + 跨周期 + V型反转 + 智能门控 Top20"):
+        st.switch_page("pages/experiment.py")
+
 # ===== 主区域 =====
 selected_date = st.session_state.selected_date
 active_source = st.session_state.active_source
 
+# 处理导航滚动
+scroll_target = st.session_state.pop("scroll_target", None)
+if scroll_target:
+    import streamlit.components.v1 as components
+    components.html(f"""
+    <script>
+        function _scrollToTarget() {{
+            var target = window.parent.document.getElementById('{scroll_target}');
+            if (!target) {{
+                var iframes = window.parent.document.querySelectorAll('iframe');
+                for (var i = 0; i < iframes.length; i++) {{
+                    try {{
+                        target = iframes[i].contentDocument.getElementById('{scroll_target}');
+                        if (target) {{ target.scrollIntoView({{behavior:'smooth', block:'start'}}); break; }}
+                    }} catch(e) {{}}
+                }}
+            }} else {{
+                target.scrollIntoView({{behavior:'smooth', block:'start'}});
+            }}
+        }}
+        // 延迟执行以确保页面已渲染完成
+        setTimeout(_scrollToTarget, 150);
+    </script>
+    """, height=0)
+
+# 提前渲染 top20-section 锚点，确保从回调买点/卖出守卫切换数据源时能正确跳转
+st.markdown('<div id="top20-section"></div>', unsafe_allow_html=True)
+
 # 数据源标签
-source_label = "🏛 ACOS v2" if active_source == "civilization" else "🧬 ACOS 2.1"
+if active_source == "civilization":
+    source_label = "🏛 ACOS v2"
+elif active_source == "vanguard":
+    source_label = "🚀 Vanguard"
+elif active_source == "v4":
+    source_label = "🔥 V4 事件过滤"
+elif active_source == "v8":
+    source_label = "⚡ V8 突破前夜"
+elif active_source == "reversal":
+    source_label = "🛡️ 逆势 V6d"
+else:
+    source_label = "🧬 ACOS 2.1"
 
 # 处理触发预测
 if st.session_state.get("trigger_predict"):
     predict_date = st.session_state.trigger_predict
     st.session_state.trigger_predict = None  # 清除触发标记
 
-    can_predict, reason = _can_predict(predict_date)
-    if not can_predict:
-        st.warning(f"**{predict_date}** 无法预测：{reason}")
+    cat, detail = _classify_date(predict_date)
+
+    if cat == "non_trading":
+        st.warning(f"**{predict_date}** {detail}，无法预测")
+        st.stop()
+
+    if cat == "future_non_trading":
+        st.warning(f"**{predict_date}** {detail}")
+        st.stop()
+
+    if cat == "future_unavailable":
+        st.warning(f"**{predict_date}** {detail}，请等待市场收盘后再操作")
         st.stop()
 
     # 检查是否已有数据（可能replay期间已生成）
-    if predict_date in dates_set:
+    if cat == "has_data":
         st.session_state.selected_date = predict_date
         st.rerun()
 
-    # 执行预测
-    with st.spinner(f"正在执行 {predict_date} 的预测，请稍候..."):
+    # 需要先更新数据的情况
+    if cat in ("need_update", "future_no_data"):
+        with st.spinner(f"正在更新数据（dh update all + update-index），请稍候..."):
+            update_ok = _run_datahub_update()
+        if not update_ok:
+            st.stop()
+        # 更新后重新加载交易日
+        trading_days = load_trading_days_from_cs()
+        # 重新分类
+        cat, detail = _classify_date(predict_date)
+        if cat in ("non_trading", "future_non_trading"):
+            st.warning(f"**{predict_date}** 数据更新后仍无CS数据：{detail}")
+            st.stop()
+        if cat not in ("can_predict", "has_data"):
+            st.warning(f"**{predict_date}** 数据更新后仍无法预测：{detail}")
+            st.stop()
+
+    # 执行预测（ACOS v2 + ACOS 2.1）
+    with st.spinner(f"正在执行 **{predict_date}** 的预测（ACOS v2 + ACOS 2.1），请稍候..."):
         success = _run_prediction(predict_date)
 
     if success:
@@ -412,31 +713,36 @@ if st.session_state.get("trigger_predict"):
         acos_dates = load_available_dates("acos21")
         dates_set = set(civ_dates) | set(acos_dates)
         st.session_state.selected_date = predict_date
-        st.success(f"**{predict_date}** 预测完成！")
+        st.success(f"**{predict_date}** 预测完成！ACOS v2 + ACOS 2.1")
         st.rerun()
     else:
         st.stop()
 
 if selected_date not in dates_set:
     # 无预测数据，判断原因
-    can_predict, reason = _can_predict(selected_date)
-    if can_predict:
+    cat, detail = _classify_date(selected_date)
+    if cat in ("can_predict", "need_update", "future_no_data"):
         st.info(f"**{selected_date}** 暂无Top20数据。点击日历中该日期的按钮可自动触发预测。")
+    elif cat == "future_unavailable":
+        st.warning(f"**{selected_date}** {detail}，请等待市场收盘后再操作")
     else:
-        st.warning(f"**{selected_date}** 暂无Top20数据：{reason}")
+        st.warning(f"**{selected_date}** 暂无Top20数据：{detail}")
     st.stop()
 
 # 加载Top20数据（按当前source，不自动fallback）
 df = load_top20(selected_date, source=active_source)
 if df is None or df.is_empty():
     # 当前source无此日数据，明确提示
-    other_source = "acos21" if active_source == "civilization" else "civilization"
-    other_df = load_top20(selected_date, source=other_source)
-    if other_df is not None and not other_df.is_empty():
-        other_label = "🏛 ACOS v2" if other_source == "civilization" else "🧬 ACOS 2.1"
-        st.warning(f"{source_label} 暂无 **{selected_date}** 的数据。{other_label} 有此日数据，请切换数据源查看。")
+    if active_source in ("vanguard", "v4", "v8", "reversal"):
+        st.warning(f"{source_label} 暂无 **{selected_date}** 的数据。请切换 🏛 ACOS v2 或 🧬 ACOS 2.1 查看，或检查实验数据覆盖范围。")
     else:
-        st.error(f"两套系统均无 **{selected_date}** 的Top20数据")
+        other_source = "acos21" if active_source == "civilization" else "civilization"
+        other_df = load_top20(selected_date, source=other_source)
+        if other_df is not None and not other_df.is_empty():
+            other_label = "🏛 ACOS v2" if other_source == "civilization" else "🧬 ACOS 2.1"
+            st.warning(f"{source_label} 暂无 **{selected_date}** 的数据。{other_label} 有此日数据，请切换数据源查看。")
+        else:
+            st.error(f"两套系统均无 **{selected_date}** 的Top20数据")
     st.stop()
 
 # ===== 从daily_summary获取每日市场环境 (解耦: 不依赖系统代码) =====
@@ -446,6 +752,20 @@ strategy = "balanced"
 niche_sig = ""
 n_species = 0
 species_weights = {}
+
+# Vanguard / V4 / V8: 单物种，固定权重；reversal: 单物种
+if active_source == "vanguard":
+    species_weights = {"SP_VANGUARD": 1.0}
+    n_species = 1
+elif active_source == "v4":
+    species_weights = {"SP_HUNTER_V4": 1.0}
+    n_species = 1
+elif active_source == "v8":
+    species_weights = {"SP_HUNTER_V8": 1.0}
+    n_species = 1
+elif active_source == "reversal":
+    species_weights = {"SP_REVERSAL": 1.0}
+    n_species = 1
 
 # 从daily_summary.parquet获取当日regime (replay输出)
 summary_df = load_daily_summary(source=active_source)
@@ -575,44 +895,58 @@ if not species_df.is_empty():
         species_detail_map[sid] = sp_row
 
 # ===== 为每只股票分配物种 =====
-if "contributing_species" in df.columns:
-    def _parse_contrib(val):
-        if isinstance(val, str):
-            try:
-                return _json.loads(val)
-            except:
-                return [val]
-        elif isinstance(val, list):
-            return val
-        return []
+# 优先使用已有的species_id/species_name（如acos21多物种数据）
+# 仅当缺少这些字段时，才从contributing_species推断
+# V4/V8 等实验数据有 species_id 但可能无 species_name，用 species_name_map 补全
+if "species_id" in df.columns and "species_name" not in df.columns:
+    sp_names = [species_name_map.get(sid, sid) for sid in df["species_id"].to_list()]
+    df = df.with_columns(pl.Series("species_name", sp_names))
 
-    sp_assignments = []
-    sp_id_assignments = []
-    for val in df["contributing_species"].to_list():
-        contribs = _parse_contrib(val)
-        if contribs:
-            # 显示所有贡献物种，用逗号分隔
-            names = [species_name_map.get(c, c) for c in contribs]
-            sp_assignments.append(" ".join(names))
-            sp_id_assignments.append(contribs[0])
-        else:
-            sp_assignments.append("-")
-            sp_id_assignments.append("")
-    df = df.with_columns([
-        pl.Series("species_name", sp_assignments),
-        pl.Series("species_id", sp_id_assignments),
-    ])
-elif "species_name" not in df.columns:
-    df = df.with_columns([
-        pl.lit("-").alias("species_name"),
-        pl.lit("").alias("species_id"),
-    ])
+if "species_id" not in df.columns or "species_name" not in df.columns:
+    if "contributing_species" in df.columns:
+        def _parse_contrib(val):
+            if isinstance(val, str):
+                try:
+                    return _json.loads(val)
+                except:
+                    return [val]
+            elif isinstance(val, list):
+                return val
+            return []
+
+        sp_assignments = []
+        sp_id_assignments = []
+        for val in df["contributing_species"].to_list():
+            contribs = _parse_contrib(val)
+            if contribs:
+                # 显示所有贡献物种，用逗号分隔
+                names = [species_name_map.get(c, c) for c in contribs]
+                sp_assignments.append(" ".join(names))
+                sp_id_assignments.append(contribs[0])
+            else:
+                sp_assignments.append("-")
+                sp_id_assignments.append("")
+        cols_to_add = []
+        if "species_name" not in df.columns:
+            cols_to_add.append(pl.Series("species_name", sp_assignments))
+        if "species_id" not in df.columns:
+            cols_to_add.append(pl.Series("species_id", sp_id_assignments))
+        if cols_to_add:
+            df = df.with_columns(cols_to_add)
+    else:
+        cols_to_add = []
+        if "species_name" not in df.columns:
+            cols_to_add.append(pl.lit("-").alias("species_name"))
+        if "species_id" not in df.columns:
+            cols_to_add.append(pl.lit("").alias("species_id"))
+        if cols_to_add:
+            df = df.with_columns(cols_to_add)
 
 # ===== 收盘价 =====
 symbols = df["symbol"].to_list()
 
 if "pick_close" not in df.columns:
-    closes_on_date = load_closes_on_date(selected_date, symbols)
+    closes_on_date = _cached_closes_on_date(selected_date, tuple(symbols))
     if closes_on_date:
         df = df.with_columns(
             pl.col("symbol").map_elements(lambda s: closes_on_date.get(s), return_dtype=pl.Float64).alias("pick_close")
@@ -620,7 +954,7 @@ if "pick_close" not in df.columns:
     else:
         df = df.with_columns(pl.lit(None).cast(pl.Float64).alias("pick_close"))
 
-latest_closes = load_latest_closes(symbols)
+latest_closes = _cached_latest_closes(tuple(symbols))
 
 # ===== 市场环境条（字体大小与原页面一致） =====
 regime_color = {
@@ -656,6 +990,97 @@ st.markdown(env_html, unsafe_allow_html=True)
 # ===== 上榜统计（直接从parquet读取，不计算） =====
 # consecutive_days, total_days, is_new 已在生成top20时计算并保存
 
+# ===== 搜索结果 =====
+st.markdown('<div id="search-section"></div>', unsafe_allow_html=True)
+search_kw = st.session_state.pop("search_query", None)
+if search_kw:
+    with st.spinner(f"正在搜索 '{search_kw}'..."):
+        search_results = search_stock(search_kw)
+    if search_results is not None and not (isinstance(search_results, pl.DataFrame) and search_results.is_empty()):
+        n_v2 = len(search_results.filter(pl.col("source") == "V2"))
+        n_21 = len(search_results.filter(pl.col("source") == "2.1"))
+        n_vg = len(search_results.filter(pl.col("source") == "Vanguard"))
+        n_v4 = len(search_results.filter(pl.col("source") == "V4"))
+        n_v8 = len(search_results.filter(pl.col("source") == "V8"))
+        n_p9 = len(search_results.filter(pl.col("source") == "P9"))
+        n_rev = len(search_results.filter(pl.col("source") == "逆势"))
+        n_unique = search_results["symbol"].n_unique()
+
+        st.subheader(f"🔍 搜索结果: {search_kw}")
+        stats_html = f'<span style="color:#94a3b8;font-size:14px;">共 <b style="color:#f1f5f9;">{len(search_results)}</b> 条记录，涉及 <b style="color:#f1f5f9;">{n_unique}</b> 只股票'
+        if n_v2 > 0:
+            stats_html += f' | V2 <b style="color:#10b981;">{n_v2}</b>'
+        if n_21 > 0:
+            stats_html += f' | 2.1 <b style="color:#60a5fa;">{n_21}</b>'
+        if n_vg > 0:
+            stats_html += f' | Vanguard <b style="color:#a78bfa;">{n_vg}</b>'
+        if n_v4 > 0:
+            stats_html += f' | V4 <b style="color:#ef4444;">{n_v4}</b>'
+        if n_v8 > 0:
+            stats_html += f' | V8 <b style="color:#f59e0b;">{n_v8}</b>'
+        if n_p9 > 0:
+            stats_html += f' | P9 <b style="color:#06b6d4;">{n_p9}</b>'
+        if n_rev > 0:
+            stats_html += f' | 逆势 <b style="color:#10b981;">{n_rev}</b>'
+        stats_html += '</span>'
+        st.markdown(stats_html, unsafe_allow_html=True)
+
+        # 搜索结果表格
+        search_table_html = """<div class="stock-card">
+<table class="stock-table">
+<thead><tr>
+    <th style="width:10%;">代码</th>
+    <th style="width:14%;">名称</th>
+    <th style="width:12%;">日期</th>
+    <th style="width:10%;">来源</th>
+    <th style="width:14%;">详情</th>
+    <th style="width:10%;">收盘价</th>
+</tr></thead><tbody>
+"""
+        for row in search_results.iter_rows(named=True):
+            symbol = row.get("symbol", "")
+            name = row.get("name", "")
+            rdate = row.get("date", "")
+            source = row.get("source", "")
+            detail = row.get("detail", "")
+            close = row.get("close")
+
+            # 来源颜色
+            if source == "V2":
+                src_cls = "color:#10b981;font-weight:600;"
+            elif source == "2.1":
+                src_cls = "color:#60a5fa;font-weight:600;"
+            elif source == "Vanguard":
+                src_cls = "color:#a78bfa;font-weight:600;"
+            elif source == "V4":
+                src_cls = "color:#ef4444;font-weight:600;"
+            elif source == "V8":
+                src_cls = "color:#f59e0b;font-weight:600;"
+            elif source == "P9":
+                src_cls = "color:#06b6d4;font-weight:600;"
+            elif source == "逆势":
+                src_cls = "color:#10b981;font-weight:600;"
+            else:
+                src_cls = "color:#fbbf24;font-weight:600;"
+
+            close_str = f"{close:.2f}" if close is not None else "-"
+            detail_str = str(detail)[:30] if detail else "-"
+
+            search_table_html += f"""
+<tr>
+    <td class="code-cell">{symbol}</td>
+    <td class="name-cell">{name}</td>
+    <td>{rdate}</td>
+    <td style="{src_cls}">{source}</td>
+    <td style="font-size:13px;color:#94a3b8;">{detail_str}</td>
+    <td class="close-cell">{close_str}</td>
+</tr>"""
+
+        search_table_html += "</tbody></table></div>"
+        st.markdown(search_table_html, unsafe_allow_html=True)
+    elif search_results is not None and isinstance(search_results, pl.DataFrame) and search_results.is_empty():
+        st.warning(f"未找到与 '{search_kw}' 相关的股票")
+
 # ===== Top20 表格 =====
 table_html = """<div class="stock-card">
 <table class="stock-table">
@@ -671,6 +1096,8 @@ table_html = """<div class="stock-card">
     <th style="width:9%;">涨跌</th>
 </tr></thead><tbody>
 """
+
+df = df.sort("rank") if "rank" in df.columns else df
 
 for row in df.iter_rows(named=True):
     rank = row.get("rank", 0)
@@ -739,8 +1166,272 @@ for row in df.iter_rows(named=True):
 table_html += "</tbody></table></div>"
 table_html += """<div style="color:#64748b; font-size:13px; margin-top:8px; padding:0 4px;">
 上榜说明：首次上榜 = 近20个交易日首次进入Top20；2/5 = 连续2天进入Top20 / 近20个交易日总上榜5天
+<br>日历说明：<span style="color:#10b981;">●</span> 绿色=ACOS v2数据 <span style="color:#60a5fa;">●</span> 蓝色=ACOS 2.1数据 灰色=无数据
 </div>"""
 st.markdown(table_html, unsafe_allow_html=True)
+
+# ===== 回调买点监控 =====
+st.markdown('<div id="pullback-section"></div>', unsafe_allow_html=True)
+st.divider()
+st.subheader("回调买点监控")
+
+pullback_df = load_pullback_signals(selected_date)
+if isinstance(pullback_df, str) and pullback_df == "NO_TOP20_DATA":
+    st.warning(f"⏳ {selected_date} 的 ACOS Top20 数据尚未生成，请等待数据更新后刷新页面")
+elif pullback_df is not None and not pullback_df.is_empty():
+    # 强制去重：确保每只股票只出现一次
+    pullback_df = pullback_df.unique(subset=["symbol"])
+
+    # 信号类型筛选
+    if "signal_name" in pullback_df.columns:
+        signal_types = pullback_df["signal_name"].unique().to_list()
+        signal_labels = ["全部"] + signal_types
+        selected_signal = st.selectbox("信号类型", signal_labels, index=0, key="pb_signal_filter")
+        if selected_signal != "全部":
+            pullback_df = pullback_df.filter(pl.col("signal_name") == selected_signal)
+
+    # 信号数量统计
+    n_total = len(pullback_df)
+    n_traj = len(pullback_df.filter(pl.col("signal_name") == "轨迹事件评分")) if "signal_name" in pullback_df.columns else 0
+    n_qd30 = len(pullback_df.filter(pl.col("signal_name") == "QD<30回调")) if "signal_name" in pullback_df.columns else 0
+
+    stats_html = f'<span style="color:#94a3b8;font-size:13px;">共 <b style="color:#f1f5f9;">{n_total}</b> 只'
+    if n_traj > 0:
+        stats_html += f' | 轨迹事件评分 <b style="color:#93c5fd;">{n_traj}</b>'
+    if n_qd30 > 0:
+        stats_html += f' | QD&lt;30回调 <b style="color:#fbbf24;">{n_qd30}</b>'
+    stats_html += '</span>'
+    st.markdown(stats_html, unsafe_allow_html=True)
+
+    pb_table_html = """<div class="stock-card">
+<table class="stock-table">
+<thead><tr>
+    <th style="width:4%;">#</th>
+    <th style="width:9%;">代码</th>
+    <th style="width:10%;">名称</th>
+    <th style="width:9%;">上榜日期</th>
+    <th style="width:8%;">买点收盘</th>
+    <th style="width:8%;">回调幅度</th>
+    <th style="width:7%;">上榜后天数</th>
+    <th style="width:8%;">来源</th>
+    <th style="width:8%;">最新收盘</th>
+    <th style="width:7%;">涨跌</th>
+    <th style="width:12%;">信号</th>
+</tr></thead><tbody>
+"""
+    for idx, row in enumerate(pullback_df.iter_rows(named=True), start=1):
+        symbol = row.get("symbol", "")
+        name = row.get("name", "")
+        list_date = row.get("list_date", "")
+        list_close = row.get("list_close")
+        buy_close = row.get("buy_close")
+        pullback_pct = row.get("pullback_pct")
+        days_after = row.get("days_after_list")
+        source = row.get("source", "")
+        signal_name = row.get("signal_name", "")
+        signal_wr = row.get("signal_wr")
+        score = row.get("score")
+        latest_close = row.get("latest_close")
+        change_pct = row.get("change_pct")
+
+        # 格式化日期
+        list_date_str = str(list_date)[:10] if list_date else "-"
+
+        buy_str = f"{buy_close:.2f}" if buy_close is not None else "-"
+        pb_str = f"{pullback_pct:.1f}%" if pullback_pct is not None else "-"
+        days_str = f"{days_after}天" if days_after is not None else "-"
+        latest_str = f"{latest_close:.2f}" if latest_close is not None else "-"
+
+        # 来源物种显示（v2→V2, v21→2.1, v4→V4, v8→V8, vanguard→VG, cross_mp→P9, reversal→逆势）
+        _src_map = {"v2": "V2", "v21": "2.1", "v4": "V4", "v8": "V8", "vanguard": "VG", "cross_mp": "P9", "reversal": "逆势"}
+        parts = source.split("+")
+        source_str = "+".join(_src_map.get(p, p) for p in parts)
+
+        if change_pct is not None:
+            if change_pct > 0:
+                change_cls, change_str = "change-up", f"+{change_pct:.2f}%"
+            elif change_pct < 0:
+                change_cls, change_str = "change-down", f"{change_pct:.2f}%"
+            else:
+                change_cls, change_str = "change-flat", "0.00%"
+        else:
+            change_cls, change_str = "change-flat", "-"
+
+        # 回调幅度颜色
+        if pullback_pct is not None:
+            if pullback_pct > 0:
+                pb_cls = "change-down"
+            else:
+                pb_cls = "change-up"
+        else:
+            pb_cls = ""
+
+        # 信号名称颜色
+        if signal_name == "QD<30回调":
+            sig_cls = "color:#fbbf24;font-weight:600;"
+        else:
+            sig_cls = "color:#93c5fd;"
+
+        pb_table_html += f"""
+<tr>
+    <td style="color:#64748b;">{idx}</td>
+    <td class="code-cell">{symbol}</td>
+    <td class="name-cell">{name}</td>
+    <td>{list_date_str}</td>
+    <td class="close-cell">{buy_str}</td>
+    <td class="{pb_cls}">{pb_str}</td>
+    <td>{days_str}</td>
+    <td style="font-size:12px;color:#93c5fd;">{source_str}</td>
+    <td class="close-cell">{latest_str}</td>
+    <td class="{change_cls}">{change_str}</td>
+    <td style="font-size:12px;{sig_cls}">{signal_name}</td>
+</tr>"""
+
+    pb_table_html += "</tbody></table></div>"
+    pb_table_html += f"""<div style="color:#64748b; font-size:13px; margin-top:8px; padding:0 4px;">
+{selected_date} 回调买点信号：历史上榜股票（V2 / 2.1 / V4 / V8 / Vanguard / P9 / 逆势）在当日出现回调买点。
+<br>选股窗口：过去 45 个交易日内曾在上述 7 个物种 top20 上榜的股票。
+<br><b>轨迹事件评分</b>：JQD零轴穿越/QD底背离/价格底背离等事件打分，score>=5 触发（上榜后>=7 天）。
+<br><b>QD&lt;30回调</b>：QD下降到30以下 + 当日下跌 + 上榜后>=5 天。
+<br><b>回调幅度</b> = (上榜收盘 - 买点收盘) / 上榜收盘 × 100%，正值 = 从上榜日回调了该幅度。<b>胜率</b> = 该信号类型在回测中的 T+5 胜率。
+</div>"""
+    st.markdown(pb_table_html, unsafe_allow_html=True)
+else:
+    st.info(f"{selected_date} 暂无回调买点信号（当日无信号触发，或买点数据尚未生成）")
+# ===== 卖出守卫监控 =====
+st.markdown('<div id="sellguard-section"></div>', unsafe_allow_html=True)
+st.divider()
+st.subheader("卖出守卫监控")
+
+sell_df = load_sell_signals(selected_date)
+if sell_df is not None and not sell_df.is_empty():
+    # 强制去重
+    sell_df = sell_df.unique(subset=["symbol"])
+
+    # 物种筛选
+    if "species_name" in sell_df.columns:
+        species_types = sell_df["species_name"].unique().to_list()
+        species_labels = ["全部"] + sorted(species_types)
+        selected_species = st.selectbox("卖出物种", species_labels, index=0, key="sell_species_filter")
+        if selected_species != "全部":
+            sell_df = sell_df.filter(pl.col("species_name") == selected_species)
+
+    # 物种数量统计
+    n_sell = len(sell_df)
+    n_accel = len(sell_df.filter(pl.col("species_id") == "SP_SELL_ACCEL")) if "species_id" in sell_df.columns else 0
+    n_volume = len(sell_df.filter(pl.col("species_id") == "SP_SELL_VOLUME")) if "species_id" in sell_df.columns else 0
+    n_diverge = len(sell_df.filter(pl.col("species_id") == "SP_SELL_DIVERGE")) if "species_id" in sell_df.columns else 0
+
+    stats_html = f'<span style="color:#94a3b8;font-size:13px;">共 <b style="color:#f1f5f9;">{n_sell}</b> 只'
+    if n_accel > 0:
+        stats_html += f' | 加速度衰减 <b style="color:#a78bfa;">{n_accel}</b>'
+    if n_volume > 0:
+        stats_html += f' | 量价背离 <b style="color:#60a5fa;">{n_volume}</b>'
+    if n_diverge > 0:
+        stats_html += f' | 多因子共振 <b style="color:#f97316;">{n_diverge}</b>'
+    stats_html += '</span>'
+    st.markdown(stats_html, unsafe_allow_html=True)
+
+    sell_table_html = """<div class="stock-card">
+<table class="stock-table">
+<thead><tr>
+    <th style="width:4%;">#</th>
+    <th style="width:9%;">代码</th>
+    <th style="width:10%;">名称</th>
+    <th style="width:9%;">上榜日期</th>
+    <th style="width:8%;">卖出收盘</th>
+    <th style="width:8%;">涨幅</th>
+    <th style="width:7%;">上榜后天数</th>
+    <th style="width:6%;">ACOS</th>
+    <th style="width:8%;">最新收盘</th>
+    <th style="width:7%;">涨跌</th>
+    <th style="width:14%;">信号</th>
+</tr></thead><tbody>
+"""
+    for idx, row in enumerate(sell_df.iter_rows(named=True), start=1):
+        symbol = row.get("symbol", "")
+        name = row.get("name", "")
+        list_date = row.get("list_date", "")
+        sell_close = row.get("sell_close")
+        gain_pct = row.get("gain_pct")
+        days_after = row.get("days_after_list")
+        source = row.get("source", "")
+        species_id = row.get("species_id", "")
+        species_name = row.get("species_name", "")
+        signal_detail = row.get("signal_detail", "")
+        latest_close = row.get("latest_close")
+        change_pct = row.get("change_pct")
+
+        list_date_str = str(list_date)[:10] if list_date else "-"
+        sell_str = f"{sell_close:.2f}" if sell_close is not None else "-"
+        gain_str = f"{gain_pct:+.1f}%" if gain_pct is not None else "-"
+        days_str = f"{days_after}天" if days_after is not None else "-"
+        latest_str = f"{latest_close:.2f}" if latest_close is not None else "-"
+
+        # 涨幅颜色
+        if gain_pct is not None:
+            if gain_pct > 0:
+                gain_cls = "change-up"
+            else:
+                gain_cls = "change-down"
+        else:
+            gain_cls = ""
+
+        # 涨跌颜色
+        if change_pct is not None:
+            if change_pct > 0:
+                change_cls, change_str = "change-up", f"+{change_pct:.2f}%"
+            elif change_pct < 0:
+                change_cls, change_str = "change-down", f"{change_pct:.2f}%"
+            else:
+                change_cls, change_str = "change-flat", "0.00%"
+        else:
+            change_cls, change_str = "change-flat", "-"
+
+        # ACOS版本显示
+        _src_map = {"v2": "V2", "v21": "2.1", "v4": "V4", "v8": "V8"}
+        parts = source.split("+")
+        source_str = "+".join(_src_map.get(p, p) for p in parts)
+
+        # 物种颜色
+        if species_id == "SP_SELL_ACCEL":
+            sig_cls = "color:#a78bfa;font-weight:600;"
+        elif species_id == "SP_SELL_VOLUME":
+            sig_cls = "color:#60a5fa;font-weight:600;"
+        elif species_id == "SP_SELL_DIVERGE":
+            sig_cls = "color:#f97316;font-weight:600;"
+        else:
+            sig_cls = "color:#94a3b8;"
+
+        # 信号显示：物种名+详情
+        sig_display = f"{species_name}｜{signal_detail}" if signal_detail else species_name
+
+        sell_table_html += f"""
+<tr>
+    <td style="color:#64748b;">{idx}</td>
+    <td class="code-cell">{symbol}</td>
+    <td class="name-cell">{name}</td>
+    <td>{list_date_str}</td>
+    <td class="close-cell">{sell_str}</td>
+    <td class="{gain_cls}">{gain_str}</td>
+    <td>{days_str}</td>
+    <td>{source_str}</td>
+    <td class="close-cell">{latest_str}</td>
+    <td class="{change_cls}">{change_str}</td>
+    <td style="font-size:11px;{sig_cls}">{sig_display}</td>
+</tr>"""
+
+    sell_table_html += "</tbody></table></div>"
+    sell_table_html += f"""<div style="color:#64748b; font-size:13px; margin-top:8px; padding:0 4px;">
+{selected_date} 卖出守卫信号：历史上榜股票在当日出现因子-价格背离卖出信号。
+<br><b style="color:#a78bfa;">加速度衰减</b>：QD还在升但JQD/SD/JSD已降，趋势减速前兆（T+5准确率65%）。
+<br><b style="color:#60a5fa;">量价背离</b>：价格涨但量缩+趋势结构弱，上涨不可持续（T+5准确率63%）。
+<br><b style="color:#f97316;">多因子共振</b>：3+因子同时与价格背离，市场共识转弱（T+5准确率64%）。
+<br>涨幅=(卖出收盘-上榜收盘)/上榜收盘×100%。涨跌=(最新收盘-卖出收盘)/卖出收盘×100%。
+</div>"""
+    st.markdown(sell_table_html, unsafe_allow_html=True)
+else:
+    st.info(f"{selected_date} 暂无卖出守卫信号")
 
 # ===== 物种详情（含因子偏好和Regime亲和性） =====
 st.divider()
@@ -775,6 +1466,13 @@ STRATEGY_FACTORS = {
     "Hunter": ["MACD", "RSI", "KDJ", "CCI", "DXQR"],
     "Citizen": ["MACD", "RSI", "KDJ", "DXQR", "ZLCC", "CCI"],
     "Explorer": ["MACD", "RSI", "KDJ", "CCI", "DXQR", "ZLCC", "BOLL", "VOL", "ADTM", "DMI"],
+    # ACOS 2.1 物种
+    "SP_HUNTER": ["BOLL", "MACD", "RSI", "KDJ", "CCI", "DMI"],
+    "SP_BREAKOUT": ["BOLL", "MACD", "RSI", "KDJ", "CCI", "VOL"],
+    "SP_REVERSAL": ["BOLL", "MACD", "RSI", "KDJ", "CCI", "VOL"],
+    "SP_CITIZEN": ["VOL", "MACD", "RSI", "KDJ", "CCI", "DXQR"],
+    # Vanguard 物种（提前预测物种）
+    "SP_VANGUARD": ["BOLL", "MACD", "RSI", "KDJ", "CCI", "ADTM"],
 }
 
 # Regime亲和性映射
@@ -783,6 +1481,13 @@ REGIME_AFFINITY = {
     "Hunter": {"regimes": ["risk_on", "volatile", "bull", "euphoria"], "label": "风险偏好/高波动", "desc": "在市场上涨中捕捉超额收益，偏好高弹性突破性股票"},
     "Citizen": {"regimes": ["risk_on", "risk_off", "neutral", "bull", "bear", "range"], "label": "全市场状态", "desc": "根据市场状态灵活调整，综合多因子信号选股"},
     "Explorer": {"regimes": ["neutral", "volatile", "range", "euphoria"], "label": "震荡/高波动", "desc": "尝试新因子组合和事件驱动策略"},
+    # ACOS 2.1 物种
+    "SP_HUNTER": {"regimes": ["risk_on", "volatile", "bull", "euphoria"], "label": "强势市场主力", "desc": "因子加权排名，偏好强势突破，在上涨市场中捕捉超额收益"},
+    "SP_BREAKOUT": {"regimes": ["risk_on", "volatile", "bull"], "label": "突破启动", "desc": "事件驱动，偏好突破启动信号，在强势市场中增强选股"},
+    "SP_REVERSAL": {"regimes": ["risk_off", "crisis", "bear", "panic"], "label": "弱市反弹", "desc": "事件驱动，偏好超卖反弹信号，在弱市中寻找反转机会"},
+    "SP_CITIZEN": {"regimes": ["risk_on", "risk_off", "neutral"], "label": "量价共振", "desc": "量价因子混合，综合多维度信号，始终参与选股"},
+    # Vanguard 物种
+    "SP_VANGUARD": {"regimes": ["risk_on", "neutral", "volatile", "bull"], "label": "提前预测", "desc": "因子广度+预测排名+领先事件，提前1-3天捕获v2/v2.1将选中的股票"},
 }
 REGIME_ZH = {
     # Behavioral Regime
@@ -885,9 +1590,13 @@ if not species_df.is_empty():
             "reversal": "rgba(16,185,129,0.15)", "momentum": "rgba(239,68,68,0.15)", "volume_price": "rgba(96,165,250,0.15)",
             "breakout": "rgba(245,158,11,0.15)", "quality": "rgba(139,92,246,0.15)", "rotation": "rgba(6,182,212,0.15)",
         }
-        # 兼容旧策略类型名
-        type_colors = {"Guardian": "#10b981", "Hunter": "#ef4444", "Citizen": "#60a5fa", "Explorer": "#f59e0b"}
-        type_bg = {"Guardian": "rgba(16,185,129,0.15)", "Hunter": "rgba(239,68,68,0.15)", "Citizen": "rgba(96,165,250,0.15)", "Explorer": "rgba(245,158,11,0.15)"}
+        # 兼容旧策略类型名 + ACOS 2.1物种 + Vanguard
+        type_colors = {"Guardian": "#10b981", "Hunter": "#ef4444", "Citizen": "#60a5fa", "Explorer": "#f59e0b",
+                       "SP_HUNTER": "#ef4444", "SP_BREAKOUT": "#f59e0b", "SP_REVERSAL": "#10b981", "SP_CITIZEN": "#60a5fa",
+                       "SP_VANGUARD": "#a78bfa"}
+        type_bg = {"Guardian": "rgba(16,185,129,0.15)", "Hunter": "rgba(239,68,68,0.15)", "Citizen": "rgba(96,165,250,0.15)", "Explorer": "rgba(245,158,11,0.15)",
+                   "SP_HUNTER": "rgba(239,68,68,0.15)", "SP_BREAKOUT": "rgba(245,158,11,0.15)", "SP_REVERSAL": "rgba(16,185,129,0.15)", "SP_CITIZEN": "rgba(96,165,250,0.15)",
+                   "SP_VANGUARD": "rgba(167,139,250,0.15)"}
         # 优先使用family颜色
         semantic = sp_row.get("semantic_label", stype)
         sp_color = family_colors.get(semantic, type_colors.get(stype, "#94a3b8"))

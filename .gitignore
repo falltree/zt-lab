@@ -13,10 +13,16 @@ __pycache__/
 # 数据文件 (不追踪)
 storage/
 logs/
-sandbox/
 output/
 test_data/
 data/
+
+# sandbox/ 只保留 .py 文件 (排除 .parquet/.txt/.log 等数据文件)
+# trainhub.py 调用 sandbox/experiments/ 下的核心物种模块,必须保留
+sandbox/**
+!sandbox/**/
+!sandbox/**/*.py
+sandbox/**/__pycache__/
 
 # 备份目录（备份只在本地，不追踪
 backup_factor_system_20260504_verified/
@@ -36,6 +42,7 @@ config.yaml
 # IDE和OS文件
 .vscode/
 .idea/
+.trae/
 *.swp
 *.swo
 .DS_Store
@@ -44,3 +51,4 @@ Thumbs.db
 # 临时文件
 *.tmp
 *.temp
+*.log

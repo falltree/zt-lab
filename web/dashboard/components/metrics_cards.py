@@ -41,6 +41,11 @@ SPECIES_TYPE_LABELS = {
     "Citizen": "公民-量价共振",
     "Explorer": "探索者",
     "Balanced": "均衡",
+    # ACOS 2.1 物种
+    "SP_HUNTER": "猎手因子-动量突破",
+    "SP_BREAKOUT": "突破先锋-事件驱动",
+    "SP_REVERSAL": "反转猎手-超卖反弹",
+    "SP_CITIZEN": "量价公民-量价共振",
 }
 
 # 物种策略类型颜色
@@ -50,6 +55,11 @@ SPECIES_TYPE_COLORS = {
     "Citizen": "#60a5fa",
     "Explorer": "#f59e0b",
     "Balanced": "#a78bfa",
+    # ACOS 2.1 物种
+    "SP_HUNTER": "#ef4444",
+    "SP_BREAKOUT": "#f59e0b",
+    "SP_REVERSAL": "#10b981",
+    "SP_CITIZEN": "#60a5fa",
 }
 
 # 基因组类型标签

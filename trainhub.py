@@ -2725,49 +2725,309 @@ def _genesis_save_state():
     return True
 
 
-def _cmd_civilization_v2_predict(args):
-    """ACOS 2.1-7: 文明预测Top20 (via CivilizationRuntime)"""
+def _predict_v2_single(date_key: str, n: int = 20):
+    """ACOS v2 单日预测 — Hunter因子加权排名（强势突破选股）
+
+    选股逻辑：Hunter因子加权排名评分 = Σ(rank/len × weight) / Σ(|weight|)
+    因子权重：ub:2.5, bb:2.0, band_width:1.0, dif:0.5, macd:1.5, rsi1:1.2, k:1.3, j:2.5, cci:3.0, adx:1.0
+    """
     from trainer.civilization.civilization_runtime import CivilizationRuntime
+    from engines.universe.symbol_name_map import SymbolNameMap
+    import polars as pl
+
+    HUNTER_WEIGHTS = {
+        "ub": 2.5, "bb": 2.0, "band_width": 1.0,
+        "dif": 0.5, "macd": 1.5, "rsi1": 1.2,
+        "k": 1.3, "j": 2.5, "cci": 3.0, "adx": 1.0,
+    }
+
+    # 加载CS数据
+    cs_df = CivilizationRuntime._load_latest_cs(date_key)
+    if cs_df is None or cs_df.is_empty():
+        print(f"  ✗ 无CS数据 for {date_key}")
+        return None
+
+    cs_df = CivilizationRuntime._filter_by_universe(cs_df, date_key)
+    cs_df = CivilizationRuntime._merge_critical_event_factors(cs_df, date_key)
+
+    # Hunter因子加权排名评分
+    avail = {f: w for f, w in HUNTER_WEIGHTS.items() if f in cs_df.columns}
+    if not avail:
+        print(f"  ✗ 无Hunter因子可用")
+        return None
+
+    rank_exprs = []
+    w_list = []
+    for f, w in avail.items():
+        abs_w = abs(w)
+        w_list.append(abs_w)
+        if w < 0:
+            rank_exprs.append((1.0 - pl.col(f).rank(method="average").cast(pl.Float64) / pl.len()) * abs_w)
+        else:
+            rank_exprs.append(pl.col(f).rank(method="average").cast(pl.Float64) / pl.len() * abs_w)
+
+    total_w = sum(w_list)
+    avg_rank = pl.sum_horizontal(rank_exprs) / total_w
+
+    select_exprs = [pl.col("symbol")]
+    if "name" in cs_df.columns:
+        select_exprs.append(pl.col("name"))
+    select_exprs.append(avg_rank.alias("score"))
+
+    scored = cs_df.select(select_exprs).sort("score", descending=True)
+    top20 = scored.head(n)
+
+    if "name" not in top20.columns:
+        name_map = SymbolNameMap.get_name_map()
+        top20 = top20.with_columns(
+            pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name")
+        )
+
+    return top20
+
+
+def _compute_listing_days(symbols: list, date_key: str, pred_dir):
+    """计算上榜天数（基于pred_dir下的历史top20文件）"""
+    import polars as pl
+
+    history = {}
+    trading_dates = set()
+
+    if pred_dir.exists():
+        for d in sorted(pred_dir.iterdir()):
+            if not d.is_dir() or not d.name.startswith("20") or len(d.name) != 8:
+                continue
+            top20_path = d / "top20.parquet"
+            if not top20_path.exists():
+                continue
+            try:
+                df = pl.read_parquet(str(top20_path), columns=["symbol"])
+                trading_dates.add(d.name)
+                for sym in df["symbol"].to_list():
+                    if sym not in history:
+                        history[sym] = set()
+                    history[sym].add(d.name)
+            except:
+                pass
+
+    # 将当前日加入历史
+    for sym in symbols:
+        if sym not in history:
+            history[sym] = set()
+        history[sym].add(date_key)
+
+    all_dates = sorted(set(trading_dates) | {date_key})
+    recent_dates = [d for d in all_dates if d <= date_key][-20:]
+
+    is_new_list = []
+    consecutive_list = []
+    total_list = []
+
+    for sym in symbols:
+        hist = history.get(sym, set())
+        total = sum(1 for d in recent_dates if d in hist)
+        consecutive = 0
+        for d in reversed(recent_dates):
+            if d in hist:
+                consecutive += 1
+            else:
+                break
+        is_new_list.append(total == 1)
+        consecutive_list.append(consecutive)
+        total_list.append(total)
+
+    return is_new_list, consecutive_list, total_list
+
+
+def _save_top20(top20_df, date_key: str, pred_dir, source: str):
+    """保存top20到日期目录 + 更新top20_all.parquet"""
+    import polars as pl
+
+    output_dir = pred_dir / date_key
+    PathGuard.ensure_dir(output_dir)
+    output_path = output_dir / "top20.parquet"
+    PathGuard.write_parquet(top20_df, output_path)
+
+    # 更新top20_all.parquet
+    date_str = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    top20_all_path = pred_dir / "top20_all.parquet"
+    try:
+        row_to_append = top20_df.with_columns(pl.lit(date_str).alias("date"))
+        if top20_all_path.exists():
+            existing = pl.read_parquet(str(top20_all_path))
+            existing = existing.filter(pl.col("date") != date_str)
+            combined = pl.concat([existing, row_to_append], how="diagonal_relaxed")
+        else:
+            combined = row_to_append
+        PathGuard.write_parquet(combined, top20_all_path)
+    except Exception as e:
+        logger.warning(f"Failed to update top20_all.parquet: {e}")
+
+    return output_path
+
+
+def _cmd_civilization_v2_predict(args):
+    """ACOS v2: Hunter因子加权排名预测Top20"""
+    import polars as pl
 
     date_str = getattr(args, 'date', None)
     n = getattr(args, 'n', 20)
 
+    # 确定日期
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df["date"].unique().to_list()])
+            except:
+                pass
+        if not trading_dates:
+            print("  ✗ 无CS数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    # 统一日期格式为YYYYMMDD
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+
     print(f"\n{'='*60}")
-    print(f" ACOS 2.1-7: Civilization Predict — {date_str or 'latest'}")
+    print(f" ACOS v2 (Hunter) Predict — {date_display}")
     print(f"{'='*60}")
 
-    result = CivilizationRuntime.predict(date_str=date_str, n=n)
+    top20 = _predict_v2_single(date_key, n)
+    if top20 is None:
+        return False
 
-    if result.get("extinction", False):
-        print(f"  ⚠ EXTINCTION STATE — 文明灭绝")
-        print(f"  建议: 保持现金，等待生态恢复")
-        print()
-        return True
+    symbols = top20["symbol"].to_list()
+    scores = top20["score"].to_list()
+    names = top20["name"].to_list() if "name" in top20.columns else [""] * len(symbols)
 
-    print(f"  Niche: {result.get('niche_signature', 'N/A')}")
-    print(f"  Regime: {result.get('regime', 'N/A')}")
+    # 计算上榜天数
+    civ_dir = PathGuard.get_project_root() / "storage" / "predictions" / "civilization"
+    is_new, consecutive, total = _compute_listing_days(symbols, date_key, civ_dir)
 
-    strategy_name_map = {
-        "Guardian": "守护者", "Hunter": "猎手",
-        "Citizen": "公民", "Explorer": "探索者"
-    }
-    strategy_alloc = result.get("strategy_allocation", {})
-    if strategy_alloc:
-        print(f"\n  策略分配:")
-        for st, w in sorted(strategy_alloc.items(), key=lambda x: -x[1]):
-            name = strategy_name_map.get(st, st)
-            print(f"    {name}: {w:.1%}")
+    # 构建输出
+    top20_rows = pl.DataFrame({
+        "symbol": symbols,
+        "name": names,
+        "score": scores,
+        "rank": list(range(1, len(symbols) + 1)),
+        "species_id": ["SP_HUNTER"] * len(symbols),
+        "species_name": ["强势突破"] * len(symbols),
+        "contributing_species": ["SP_HUNTER"] * len(symbols),
+        "consecutive_days": consecutive,
+        "total_days": total,
+        "is_new": is_new,
+    })
 
-    top_n = result.get("top_n", [])
-    if top_n:
-        print(f"\n  Top {len(top_n)} 推荐:")
-        print(f"  {'#':<4} {'代码':<10} {'文明评分':>10}")
-        print(f"  {'─'*4} {'─'*10} {'─'*10}")
-        for i, stock in enumerate(top_n[:n], 1):
-            code = stock.get("code", "")
-            score = stock.get("civilization_score", 0)
-            print(f"  {i:<4} {code:<10} {score:>10.2f}")
+    output_path = _save_top20(top20_rows, date_key, civ_dir, "civilization")
 
+    print(f"\n  Top {len(symbols)} 推荐 (Hunter因子加权排名):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8} {'上榜':>10}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8} {'─'*10}")
+    for i in range(len(symbols)):
+        new_tag = " NEW" if is_new[i] else ""
+        print(f"  {i+1:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f} {consecutive[i]}d/total{total[i]}d{new_tag}")
+
+    print(f"\n  保存至: {output_path}")
+    print()
+    return True
+
+
+def _cmd_civilization_v2_replay(args):
+    """ACOS v2: Hunter因子加权排名Replay"""
+    import polars as pl
+    from datetime import date as date_type
+
+    n_days = getattr(args, 'n_days', 40)
+    start_date = getattr(args, 'start_date', None)
+    end_date = getattr(args, 'end_date', None)
+
+    # 获取交易日列表
+    trading_dates = []
+    cs_base = PathGuard.get_cs_path("daily")
+    for f in sorted(cs_base.glob("**/data.parquet")):
+        try:
+            df = pl.read_parquet(str(f), columns=["date"])
+            dates = sorted(df["date"].unique().to_list())
+            trading_dates.extend([str(d) for d in dates])
+        except:
+            pass
+    trading_dates = sorted(set(trading_dates))
+
+    if not trading_dates:
+        print("  ✗ 无交易日数据")
+        return False
+
+    # 确定replay范围
+    if start_date:
+        sd_str = start_date.replace("-", "")
+    else:
+        sd_str = trading_dates[-n_days] if len(trading_dates) > n_days else trading_dates[0]
+
+    if end_date:
+        ed_str = end_date.replace("-", "")
+    else:
+        ed_str = trading_dates[-1]
+
+    replay_dates = [d for d in trading_dates if sd_str <= d.replace("-", "")[:8] <= ed_str.replace("-", "")[:8]]
+    # 统一为YYYYMMDD格式
+    replay_keys = []
+    for d in replay_dates:
+        dk = d.replace("-", "")[:8]
+        if len(dk) == 8:
+            replay_keys.append(dk)
+
+    print(f"\n{'='*60}")
+    print(f" ACOS v2 (Hunter) Replay")
+    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
+    print(f"{'='*60}")
+
+    civ_dir = PathGuard.get_project_root() / "storage" / "predictions" / "civilization"
+    n_success = 0
+    n_fail = 0
+
+    for i, date_key in enumerate(replay_keys):
+        try:
+            top20 = _predict_v2_single(date_key)
+            if top20 is None:
+                n_fail += 1
+                continue
+
+            symbols = top20["symbol"].to_list()
+            scores = top20["score"].to_list()
+            names = top20["name"].to_list() if "name" in top20.columns else [""] * len(symbols)
+
+            # 计算上榜天数（基于已生成的历史）
+            is_new, consecutive, total = _compute_listing_days(symbols, date_key, civ_dir)
+
+            top20_rows = pl.DataFrame({
+                "symbol": symbols,
+                "name": names,
+                "score": scores,
+                "rank": list(range(1, len(symbols) + 1)),
+                "species_id": ["SP_HUNTER"] * len(symbols),
+                "species_name": ["强势突破"] * len(symbols),
+                "contributing_species": ["SP_HUNTER"] * len(symbols),
+                "consecutive_days": consecutive,
+                "total_days": total,
+                "is_new": is_new,
+            })
+
+            _save_top20(top20_rows, date_key, civ_dir, "civilization")
+            n_success += 1
+
+            if (i + 1) % 20 == 0 or i == len(replay_keys) - 1:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key} top={symbols[0] if symbols else 'N/A'}")
+
+        except Exception as e:
+            n_fail += 1
+            if n_fail <= 5:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key} FAILED: {e}")
+
+    print(f"\n  完成: {n_success} 成功, {n_fail} 失败 / {len(replay_keys)} 天")
     print()
     return True
 
@@ -2798,22 +3058,338 @@ def _cmd_civilization_v2_runtime(args):
     return True
 
 
-def _cmd_civilization_v2_replay(args):
-    """ACOS 2.1-7: Bootstrap Replay — 使用CivilizationAllocator（ACOS正确流程）
+def _predict_v21_single(date_key: str, n: int = 20):
+    """ACOS 2.1 单日预测 — 多物种动态分配
 
-    正确流程:
-        MarketSnapshot → Ecology Pools → Species Alpha (genome进化权重) →
-        IC方向校正 → Pool Boost → Portfolio Construction →
-        Theme/Size/Quality Overlay → Diversification → 唯一Top20
-
-    不再使用CivilizationRuntime的硬编码因子权重。
+    物种：SP_HUNTER(猎手因子) + SP_BREAKOUT(突破先锋) + SP_REVERSAL(反转猎手) + SP_CITIZEN(量价公民)
+    市场轨迹分配：strong→Hunter50%/Breakout25%/Citizen15%/Reversal10%
+                  neutral→Hunter45%/Citizen20%/Breakout15%/Reversal20%
+                  weak→Hunter30%/Reversal30%/Citizen25%/Breakout15%
     """
-    from engines.acos.civilization_allocator import CivilizationAllocator
-    from engines.universe.symbol_name_map import SymbolNameMap
-    from core.path_guard import PathGuard
-    from datetime import date as date_type
     import polars as pl
-    import os
+    import gc
+    from datetime import date as date_type, timedelta
+    from trainer.genome.enhanced_event_engine import EnhancedEventEngine
+
+    HUNTER_WEIGHTS = {
+        "ub": 1.5, "bb": 1.5, "band_width": 1.0,
+        "dif": 1.3, "macd": 1.5, "rsi1": 1.2,
+        "k": 1.3, "j": 1.5, "cci": 1.3, "adx": 1.2,
+    }
+    BREAKOUT_EVENTS = {
+        "bb_brk_0.5_up": 3.0, "bb_brk_0.8_up": 4.0,
+        "rsi1_brk_70_up": 2.5, "k_brk_80_up": 2.5,
+        "cci_brk_100_up": 2.5, "macd_brk_0_up": 2.0,
+        "mavol5_x_mavol35_golden": 2.5, "vol_x_mavol5_golden": 2.0,
+        "band_width_EXPANDING": 2.0, "band_width_SQUEEZE_to_EXPANDING": 3.0,
+        "bb_ABOVE": 1.5, "pdi_TRENDING": 1.5,
+        "dif_POSITIVE": 1.5, "macd_POSITIVE": 1.5,
+    }
+    REVERSAL_EVENTS = {
+        "rsi1_brk_20_up": 2.5, "rsi1_brk_30_up": 2.0,
+        "rsi2_brk_20_up": 2.0, "k_brk_20_up": 2.0,
+        "cci_brk_-100_up": 2.5, "cci_brk_0_up": 1.5,
+        "bb_BELOW": 1.5, "dif_NEGATIVE": 1.0, "dea_NEGATIVE": 1.0,
+        "bb_BELOW_to_NEUTRAL": 2.0, "dif_NEGATIVE_to_NEUTRAL": 1.5,
+        "macd_NEGATIVE_to_NEUTRAL": 1.5,
+        "cci_OVERSOLD_to_NEUTRAL": 2.0, "d_OVERSOLD_to_NEUTRAL": 1.5,
+        "mavol5_RISING": 1.0, "vol_x_mavol5_golden": 1.5,
+    }
+    CITIZEN_WEIGHTS = {
+        "vol": 1.5, "mavol5": 1.4, "mavol35": 1.2,
+        "dif": 1.2, "macd": 1.2, "rsi1": 1.0, "k": 1.1, "cci": 1.0,
+        "qd": 1.5, "sd": 1.3, "zd": 1.3,
+    }
+    MARKET_SPECIES_WEIGHTS = {
+        "strong":   {"SP_HUNTER": 0.50, "SP_BREAKOUT": 0.25, "SP_CITIZEN": 0.15, "SP_REVERSAL": 0.10},
+        "neutral":  {"SP_HUNTER": 0.45, "SP_CITIZEN": 0.20, "SP_BREAKOUT": 0.15, "SP_REVERSAL": 0.20},
+        "weak":     {"SP_HUNTER": 0.30, "SP_REVERSAL": 0.30, "SP_CITIZEN": 0.25, "SP_BREAKOUT": 0.15},
+    }
+    SPECIES_NAMES = {
+        "SP_HUNTER": "猎手因子", "SP_BREAKOUT": "突破先锋",
+        "SP_REVERSAL": "反转猎手", "SP_CITIZEN": "量价公民",
+    }
+
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+    start_date = target_dt - timedelta(days=90)
+
+    # 加载CS数据
+    cs_base = PathGuard.get_cs_path("daily")
+    cs_files = sorted(cs_base.glob("**/data.parquet"))
+    dfs = []
+    for f in cs_files:
+        parts = f.parts
+        year_val = month_val = None
+        for p in parts:
+            if p.startswith("year="): year_val = int(p.split("=")[1])
+            if p.startswith("month="): month_val = int(p.split("=")[1])
+        if year_val is None or month_val is None:
+            continue
+        file_date = date_type(year_val, month_val, 1)
+        if file_date >= date_type(start_date.year, start_date.month, 1):
+            try:
+                dfs.append(pl.read_parquet(str(f)))
+            except:
+                pass
+    if not dfs:
+        return None
+    cs_df = pl.concat(dfs, how="diagonal_relaxed")
+    del dfs; gc.collect()
+    cs_df = cs_df.filter((pl.col("date") >= start_date) & (pl.col("date") <= target_dt))
+
+    # 加载raw close
+    raw_base = PathGuard.get_raw_path("daily")
+    raw_files = sorted(raw_base.glob("**/data.parquet"))
+    dfs = []
+    for f in raw_files:
+        parts = f.parts
+        year_val = month_val = None
+        for p in parts:
+            if p.startswith("year="): year_val = int(p.split("=")[1])
+            if p.startswith("month="): month_val = int(p.split("=")[1])
+        if year_val is None or month_val is None:
+            continue
+        file_date = date_type(year_val, month_val, 1)
+        if file_date >= date_type(start_date.year, start_date.month, 1):
+            try:
+                dfs.append(pl.read_parquet(str(f), columns=["symbol", "date", "close"]))
+            except:
+                pass
+    if dfs:
+        close_df = pl.concat(dfs, how="diagonal_relaxed")
+        close_df = close_df.filter((pl.col("date") >= start_date) & (pl.col("date") <= target_dt))
+        cs_df = cs_df.join(close_df, on=["symbol", "date"], how="left")
+        del close_df; gc.collect()
+
+    cs_df = cs_df.filter(pl.col("close").is_not_null()).sort(["symbol", "date"])
+
+    # NOTE: Universe过滤已在factor和CS引擎层完成（UniverseEngine.filter_universe_rows）
+    # factor数据保存时过滤ST/退市/北交所/新股/停牌，CS从factor快照构建时同样过滤
+    # 因此trainhub读取的cs_df已经是universe过滤后的数据，无需重复过滤
+
+    # 计算增强事件
+    event_wide = EnhancedEventEngine.compute_events(cs_df)
+    if "code" in event_wide.columns and "symbol" not in event_wide.columns:
+        event_wide = event_wide.rename({"code": "symbol"})
+    ev_cols = [c for c in event_wide.columns if c not in ("date", "symbol")]
+    event_wide = event_wide.with_columns([pl.col(c).fill_null(0.0).cast(pl.Float32).alias(c) for c in ev_cols])
+
+    # 市场环境
+    mkt = (
+        cs_df.sort(["symbol", "date"])
+        .with_columns((pl.col("close").pct_change().over("symbol")).alias("daily_ret"))
+        .filter(pl.col("daily_ret").is_not_null())
+        .group_by("date")
+        .agg([(pl.col("daily_ret") > 0).sum().alias("advancing"), pl.len().alias("total")])
+        .with_columns((pl.col("advancing") / pl.col("total") * 100).rolling_mean(5).alias("advance_pct_5d"))
+        .sort("date")
+        .with_columns(
+            pl.when(pl.col("advance_pct_5d") > 60).then(pl.lit("strong"))
+             .when(pl.col("advance_pct_5d") < 40).then(pl.lit("weak"))
+             .otherwise(pl.lit("neutral")).alias("market_env")
+        )
+    )
+    target_mkt = mkt.filter(pl.col("date") == target_dt)
+    if target_mkt.is_empty():
+        env, adv = "neutral", 50.0
+    else:
+        env = target_mkt["market_env"][0]
+        adv = target_mkt["advance_pct_5d"][0] or 50.0
+    species_weights = MARKET_SPECIES_WEIGHTS.get(env, MARKET_SPECIES_WEIGHTS["neutral"])
+
+    # 各物种独立评分
+    day_cs = cs_df.filter(pl.col("date") == target_dt)
+    day_ev = event_wide.filter(pl.col("date") == target_dt)
+    if day_cs.is_empty():
+        return None
+
+    def score_factor_rank(data, weights):
+        avail = {f: w for f, w in weights.items() if f in data.columns}
+        if not avail:
+            return None
+        rank_exprs = []
+        w_list = []
+        for f, w in avail.items():
+            abs_w = abs(w)
+            w_list.append(abs_w)
+            if w < 0:
+                rank_exprs.append((1.0 - pl.col(f).rank(method="average").cast(pl.Float64) / pl.len()) * abs_w)
+            else:
+                rank_exprs.append(pl.col(f).rank(method="average").cast(pl.Float64) / pl.len() * abs_w)
+        return pl.sum_horizontal(rank_exprs) / sum(w_list)
+
+    def score_event(data, event_weights, score_name):
+        avail = {ev: w for ev, w in event_weights.items() if ev in data.columns}
+        if not avail:
+            return None
+        score_exprs = [(pl.col(ev).fill_null(0.0) * w).alias(f"_s_{ev}") for ev, w in avail.items()]
+        scored = data.with_columns(score_exprs)
+        sc_cols = [c for c in scored.columns if c.startswith("_s_")]
+        scored = scored.with_columns(pl.sum_horizontal(sc_cols).alias(score_name))
+        return scored.select("symbol", pl.col(score_name))
+
+    species_scores = {}
+    hunter_expr = score_factor_rank(day_cs, HUNTER_WEIGHTS)
+    if hunter_expr is not None:
+        species_scores["SP_HUNTER"] = day_cs.select("symbol", hunter_expr.alias("score"))
+    breakout_df = score_event(day_ev, BREAKOUT_EVENTS, "score")
+    if breakout_df is not None:
+        species_scores["SP_BREAKOUT"] = breakout_df
+    reversal_df = score_event(day_ev, REVERSAL_EVENTS, "score")
+    if reversal_df is not None:
+        species_scores["SP_REVERSAL"] = reversal_df
+    citizen_expr = score_factor_rank(day_cs, CITIZEN_WEIGHTS)
+    if citizen_expr is not None:
+        species_scores["SP_CITIZEN"] = day_cs.select("symbol", citizen_expr.alias("score"))
+
+    if not species_scores:
+        return None
+
+    # 归一化 + 加权融合
+    merged = day_cs.select("symbol")
+    for sid, sdf in species_scores.items():
+        merged = merged.join(sdf.rename({"score": f"{sid}_score"}), on="symbol", how="left")
+
+    norm_cols = {}
+    for sid in species_scores:
+        col = f"{sid}_score"
+        norm_col = f"{sid}_norm"
+        norm_cols[sid] = norm_col
+        if col in merged.columns:
+            min_v = merged.select(pl.col(col).min()).item() or 0
+            max_v = merged.select(pl.col(col).max()).item() or 1
+            if max_v > min_v:
+                merged = merged.with_columns(((pl.col(col) - min_v) / (max_v - min_v)).alias(norm_col))
+            else:
+                merged = merged.with_columns(pl.lit(0.5).alias(norm_col))
+
+    fusion_parts = []
+    for sid, weight in species_weights.items():
+        norm_col = norm_cols.get(sid)
+        if norm_col and norm_col in merged.columns:
+            fusion_parts.append(pl.col(norm_col).fill_null(0.0) * weight)
+
+    if fusion_parts:
+        merged = merged.with_columns(pl.sum_horizontal(fusion_parts).alias("fusion_score"))
+    else:
+        first_col = f"{list(species_scores.keys())[0]}_score"
+        merged = merged.with_columns(pl.col(first_col).alias("fusion_score"))
+
+    # Top20 + 主导物种
+    top20 = merged.sort("fusion_score", descending=True).head(n)
+    symbols = top20["symbol"].to_list()
+    scores = top20["fusion_score"].to_list()
+
+    dominant_species = []
+    for sym in symbols:
+        best_sid = None
+        best_norm = -1.0
+        for sid in species_scores:
+            norm_col = norm_cols.get(sid)
+            if norm_col and norm_col in top20.columns:
+                val = top20.filter(pl.col("symbol") == sym).select(pl.col(norm_col)).item()
+                if (val or 0.0) > best_norm:
+                    best_norm = val or 0.0
+                    best_sid = sid
+        dominant_species.append(best_sid or "SP_HUNTER")
+
+    return {
+        "symbols": symbols, "scores": scores, "dominant_species": dominant_species,
+        "env": env, "adv": adv, "species_weights": species_weights,
+        "species_names": SPECIES_NAMES,
+    }
+
+
+def _cmd_civilization_v21_predict(args):
+    """ACOS 2.1: 多物种动态分配预测Top20"""
+    import polars as pl
+    from engines.universe.symbol_name_map import SymbolNameMap
+
+    date_str = getattr(args, 'date', None)
+    n = getattr(args, 'n', 20)
+
+    # 确定日期
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df["date"].unique().to_list()])
+            except:
+                pass
+        if not trading_dates:
+            print("  ✗ 无CS数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+
+    print(f"\n{'='*60}")
+    print(f" ACOS 2.1 (Multi-Species) Predict — {date_display}")
+    print(f"{'='*60}")
+
+    result = _predict_v21_single(date_key, n)
+    if result is None:
+        print("  ✗ 预测失败")
+        return False
+
+    symbols = result["symbols"]
+    scores = result["scores"]
+    dominant = result["dominant_species"]
+    env = result["env"]
+    adv = result["adv"]
+    sp_weights = result["species_weights"]
+    sp_names = result["species_names"]
+
+    name_map = SymbolNameMap.get_name_map()
+
+    # 计算上榜天数
+    acos21_dir = PathGuard.get_project_root() / "storage" / "predictions" / "acos21"
+    is_new, consecutive, total = _compute_listing_days(symbols, date_key, acos21_dir)
+
+    # 构建输出
+    top20_rows = pl.DataFrame({
+        "symbol": symbols,
+        "name": [name_map.get(s, "") for s in symbols],
+        "score": scores,
+        "rank": list(range(1, len(symbols) + 1)),
+        "regime": [env] * len(symbols),
+        "species_id": dominant,
+        "species_name": [sp_names.get(s, s) for s in dominant],
+        "contributing_species": [str(list(sp_weights.keys()))] * len(symbols),
+        "consecutive_days": consecutive,
+        "total_days": total,
+        "is_new": is_new,
+    })
+
+    output_path = _save_top20(top20_rows, date_key, acos21_dir, "acos21")
+
+    # 物种分布统计
+    sp_counts = {}
+    for s in dominant:
+        sp_counts[s] = sp_counts.get(s, 0) + 1
+
+    print(f"\n  市场: {env} (advance={adv:.1f}%)")
+    print(f"  物种权重: {sp_weights}")
+    print(f"  物种分布: {sp_counts}")
+    print(f"\n  Top {len(symbols)} 推荐 (多物种动态分配):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'物种':<10} {'评分':>8} {'上榜':>10}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*10} {'─'*8} {'─'*10}")
+    for i in range(len(symbols)):
+        new_tag = " NEW" if is_new[i] else ""
+        sp_name = sp_names.get(dominant[i], dominant[i])
+        print(f"  {i+1:<4} {symbols[i]:<10} {top20_rows['name'][i]:<10} {sp_name:<10} {scores[i]:>8.4f} {consecutive[i]}d/total{total[i]}d{new_tag}")
+
+    print(f"\n  保存至: {output_path}")
+    print()
+    return True
+
+
+def _cmd_civilization_v21_replay(args):
+    """ACOS 2.1: 多物种动态分配Replay"""
+    import polars as pl
 
     n_days = getattr(args, 'n_days', 40)
     start_date = getattr(args, 'start_date', None)
@@ -2821,79 +3397,2156 @@ def _cmd_civilization_v2_replay(args):
 
     # 获取交易日列表
     trading_dates = []
-    for y in range(2022, 2027):
-        for m in range(1, 13):
-            f = PathGuard.get_project_root() / "storage" / "raw" / "daily" / f"year={y}" / f"month={m:02d}" / "data.parquet"
-            if f.exists():
-                raw = PathGuard.read_parquet(str(f))
-                dates = sorted(raw["date"].unique().to_list())
-                trading_dates.extend(dates)
+    cs_base = PathGuard.get_cs_path("daily")
+    for f in sorted(cs_base.glob("**/data.parquet")):
+        try:
+            df = pl.read_parquet(str(f), columns=["date"])
+            dates = sorted(df["date"].unique().to_list())
+            trading_dates.extend([str(d) for d in dates])
+        except:
+            pass
     trading_dates = sorted(set(trading_dates))
 
-    # 确定replay范围
+    if not trading_dates:
+        print("  ✗ 无交易日数据")
+        return False
+
     if start_date:
-        sd = date_type(*[int(x) for x in start_date.split("-")])
+        sd_str = start_date.replace("-", "")
     else:
-        sd = trading_dates[-n_days] if len(trading_dates) > n_days else trading_dates[0]
+        sd_str = trading_dates[-n_days] if len(trading_dates) > n_days else trading_dates[0]
 
     if end_date:
-        ed = date_type(*[int(x) for x in end_date.split("-")])
+        ed_str = end_date.replace("-", "")
     else:
-        ed = trading_dates[-1]
+        ed_str = trading_dates[-1]
 
-    replay_dates = [d for d in trading_dates if sd <= d <= ed]
+    replay_dates = [d for d in trading_dates if sd_str <= d.replace("-", "")[:8] <= ed_str.replace("-", "")[:8]]
+    replay_keys = []
+    for d in replay_dates:
+        dk = d.replace("-", "")[:8]
+        if len(dk) == 8:
+            replay_keys.append(dk)
 
     print(f"\n{'='*60}")
-    print(f" ACOS 2.1 Civilization Replay ({sd} ~ {ed})")
-    print(f" 使用CivilizationAllocator（genome进化权重 + IC校正 + Pool Boost）")
+    print(f" ACOS 2.1 (Multi-Species) Replay")
+    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
     print(f"{'='*60}")
-    print(f"  交易日数: {len(replay_dates)}")
 
-    # 加载名称映射
+    acos21_dir = PathGuard.get_project_root() / "storage" / "predictions" / "acos21"
+    from engines.universe.symbol_name_map import SymbolNameMap
     name_map = SymbolNameMap.get_name_map()
+
+    SPECIES_NAMES = {
+        "SP_HUNTER": "猎手因子", "SP_BREAKOUT": "突破先锋",
+        "SP_REVERSAL": "反转猎手", "SP_CITIZEN": "量价公民",
+    }
 
     n_success = 0
     n_fail = 0
 
-    for i, d in enumerate(replay_dates):
-        date_str = f"{d.year}-{d.month:02d}-{d.day:02d}"
+    for i, date_key in enumerate(replay_keys):
         try:
-            result = CivilizationAllocator.build_top20(date_str)
+            result = _predict_v21_single(date_key)
+            if result is None:
+                n_fail += 1
+                continue
 
-            # 保存top20到predictions
-            date_key = f"{d.year}{d.month:02d}{d.day:02d}"
-            pred_dir = PathGuard.get_project_root() / "storage" / "predictions" / date_key
-            PathGuard.ensure_dir(pred_dir)
+            symbols = result["symbols"]
+            scores = result["scores"]
+            dominant = result["dominant_species"]
+            env = result["env"]
 
-            rows = []
-            for r in result.data:
-                sym = r.get("symbol", "")
-                rows.append({
-                    "symbol": sym,
-                    "name": name_map.get(sym, r.get("name", "")),
-                    "rank": r.get("rank", 0),
-                    "civilization_score": r.get("score", 0.0),
-                    "size_class": r.get("size_class", ""),
-                    "industry": r.get("industry", ""),
-                })
+            is_new, consecutive, total = _compute_listing_days(symbols, date_key, acos21_dir)
 
-            if rows:
-                pred_df = pl.DataFrame(rows)
-                PathGuard.write_parquet(pred_df, str(pred_dir / "top20.parquet"))
-                n_success += 1
+            top20_rows = pl.DataFrame({
+                "symbol": symbols,
+                "name": [name_map.get(s, "") for s in symbols],
+                "score": scores,
+                "rank": list(range(1, len(symbols) + 1)),
+                "regime": [env] * len(symbols),
+                "species_id": dominant,
+                "species_name": [SPECIES_NAMES.get(s, s) for s in dominant],
+                "contributing_species": [str(list(result["species_weights"].keys()))] * len(symbols),
+                "consecutive_days": consecutive,
+                "total_days": total,
+                "is_new": is_new,
+            })
 
-            if (i + 1) % 20 == 0 or i == len(replay_dates) - 1:
-                regime = result.snapshot.market_regime
-                risk = result.snapshot.risk_appetite
-                theme = result.snapshot.lead_theme
-                print(f"  [{i+1}/{len(replay_dates)}] {date_str} regime={regime} risk={risk} theme={theme}")
+            _save_top20(top20_rows, date_key, acos21_dir, "acos21")
+            n_success += 1
+
+            if (i + 1) % 20 == 0 or i == len(replay_keys) - 1:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key} env={env} top={symbols[0] if symbols else 'N/A'}")
 
         except Exception as e:
             n_fail += 1
             if n_fail <= 5:
-                print(f"  [{i+1}/{len(replay_dates)}] {date_str} FAILED: {e}")
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key} FAILED: {e}")
 
-    print(f"\n  完成: {n_success} 成功, {n_fail} 失败 / {len(replay_dates)} 天")
+    print(f"\n  完成: {n_success} 成功, {n_fail} 失败 / {len(replay_keys)} 天")
+    print()
+    return True
+
+
+# ===== 实验 V4/V8 猎手因子 =====
+
+# V4: 事件硬过滤 + 排名
+_EXTREME_STRONG_EVENTS = [
+    "j_EXTREME_HIGH", "rsi2_COLLAPSE", "rsi1_COLLAPSE",
+    "rsi3_OVERBOUGHT", "k_OVERBOUGHT", "d_OVERBOUGHT", "adtm_EXHAUSTING",
+]
+_FALSE_SIGNAL_EVENTS = [
+    "j_NEUTRAL", "rsi3_NEUTRAL", "jqd_STRONG", "rsi2_OVERBOUGHT",
+    "rsi1_brk_70_up", "band_width_WIDE", "vol_NORMAL_to_SURGE",
+]
+
+# V8: 突破前夜特征
+_PRE_STRONG_EVENTS = {
+    "rsi3_OVERBOUGHT": 2.0, "rsi3_NEUTRAL_to_OVERBOUGHT": 2.5,
+    "dea_POSITIVE": 1.5, "dif_POSITIVE": 1.5, "bb_ABOVE": 1.5,
+    "mavol5_RISING": 2.0, "mavol35_NEUTRAL": 1.0, "pdi_TRENDING": 1.5,
+    "band_width_EXTREME": 1.0, "band_width_NORMALIZING": 1.0,
+    "vol_x_mavol5_golden": 2.0, "mavol5_x_mavol35_golden": 2.5,
+    "adtm_BULLISH": 1.0, "adtm_EXHAUSTING": 1.0, "adx_MODERATE": 1.0,
+    "jqd_NEUTRAL": 0.8, "jsd_STRONG": 0.8, "jzd_STRONG": 0.8,
+    "j_EXTREME_HIGH": 1.5, "k_OVERBOUGHT": 1.0,
+    "adtm_BULLISH_to_EXHAUSTING": 1.5, "adtm_brk_0.5_up": 1.5,
+}
+_PRE_WEAK_EVENTS = {
+    "rsi3_NEUTRAL": -2.0, "rsi3_OVERSOLD": -2.0,
+    "mavol35_FALLING": -1.5, "mavol5_FALLING": -1.5,
+    "dea_NEGATIVE": -1.5, "dif_NEGATIVE": -1.5,
+    "pdi_WEAKENING": -1.5, "bb_NEUTRAL": -1.0,
+    "mdi_TRENDING": -1.0, "band_width_WIDE": -0.8,
+    "band_width_EXPANDING": -0.8, "rsi2_OVERSOLD": -1.0,
+    "rsi1_OVERSOLD": -1.0, "pdi_x_mdi_death": -1.5,
+    "jqd_STRONG": -0.8,
+}
+
+# V8 SMX 策略A 过滤配置
+# 来自 sandbox/experiments/july_reversal_v4/17_smx_fusion_validation.py 验证:
+#   v8 原始:        avg_last -0.99%, big_dn 20.1%
+#   v8 策略A 过滤:  avg_last -0.19% (+0.80%), big_dn 15.7% (-4.4%)
+# 策略A: 排除 smx_slope_5 < -0.5 的股票 (生命线向下角度过大, 突破前夜信号易失败)
+V8_SMX_FILTER_THRESHOLD = -0.5
+_V8_SMX_CACHE = {"data": None, "path": None}
+_V8_RET5D_CACHE = {"data": None, "path": None}
+
+
+def _get_v8_smx_state():
+    """加载全市场 SMX 状态 parquet (预计算), 用于 V8 策略A 过滤
+
+    文件: sandbox/experiments/smx_state.parquet
+    列: symbol, date, smx, smx_slope_5, smx_slope_3, smx_slope_5_prev,
+        close_vs_smx, smx_turning_up, smx_turning_dn, smx_flat
+    范围: 2022-01-04 ~ 2026-07-17 (1098天, 5208股票)
+
+    Returns:
+        pl.DataFrame or None (文件不存在时)
+    """
+    import polars as pl
+    from pathlib import Path
+
+    smx_path = PathGuard.get_project_root() / "sandbox" / "experiments" / "smx_state.parquet"
+    if not smx_path.exists():
+        return None
+    if _V8_SMX_CACHE["path"] != str(smx_path):
+        df = pl.read_parquet(str(smx_path))
+        _V8_SMX_CACHE["data"] = df
+        _V8_SMX_CACHE["path"] = str(smx_path)
+    return _V8_SMX_CACHE["data"]
+
+
+def _get_v8_ret5d_state():
+    """加载全市场 ret_5d 状态 parquet (预计算), 用于 V8 ret_5d 惩罚
+
+    文件: sandbox/experiments/ret_5d_state.parquet
+    列: symbol, date, close, close_5d_ago, ret_5d
+    范围: 2022-01-04 ~ 2026-07-17 (1098天, 5208股票)
+
+    Returns:
+        pl.DataFrame or None (文件不存在时)
+    """
+    import polars as pl
+    from pathlib import Path
+
+    ret5d_path = PathGuard.get_project_root() / "sandbox" / "experiments" / "ret_5d_state.parquet"
+    if not ret5d_path.exists():
+        return None
+    if _V8_RET5D_CACHE["path"] != str(ret5d_path):
+        df = pl.read_parquet(str(ret5d_path))
+        _V8_RET5D_CACHE["data"] = df
+        _V8_RET5D_CACHE["path"] = str(ret5d_path)
+    return _V8_RET5D_CACHE["data"]
+
+
+def _apply_v8_smx_filter(scored_df, date_key):
+    """V8 SMX 策略A 后过滤: 先取top20, 再排除 smx_slope_5 < -0.5
+
+    验证 (sandbox/experiments/july_reversal_v4/17_smx_fusion_validation.py):
+      v8 原始 avg_last -0.99% → 策略A -0.19% (+0.80%)
+      v8 原始 big_dn  20.1%  → 策略A 15.7%  (-4.4%)
+      v8 原始 avg_n   20.0   → 策略A 11.5   (宁缺毋滥)
+
+    逻辑 (后过滤, 与验证脚本一致):
+      1. 从 scored_df 取 top 20 (scored_df 已按 score 降序)
+      2. join SMX 状态, 排除 smx_slope_5 < -0.5 的股票
+      3. smx_slope_5 为 null 的股票 (新上市等) 不排除
+      4. 返回过滤后的结果 (可能少于 20 只, 宁缺毋滥)
+
+    若 SMX 状态文件不存在或该日期无数据, 返回 top 20 (不过滤)
+    """
+    import polars as pl
+    from datetime import date as date_type
+
+    if scored_df is None or scored_df.is_empty():
+        return scored_df
+
+    # 1. 先取 top 20 (scored_df 已按 score 降序排序)
+    top20 = scored_df.head(20)
+
+    # 2. 加载 SMX 状态
+    smx_state = _get_v8_smx_state()
+    if smx_state is None:
+        return top20
+
+    try:
+        date_val = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+    except Exception:
+        return top20
+
+    day_smx = smx_state.filter(pl.col("date") == date_val).select(["symbol", "smx_slope_5"])
+    if day_smx.is_empty():
+        return top20
+
+    # 3. join 并排除 smx_slope_5 < -0.5
+    top20_with_smx = top20.join(day_smx, on="symbol", how="left")
+    filtered = top20_with_smx.filter(
+        pl.col("smx_slope_5").is_null() | (pl.col("smx_slope_5") >= V8_SMX_FILTER_THRESHOLD)
+    )
+    filtered = filtered.drop("smx_slope_5")
+
+    if filtered.is_empty():
+        return top20  # 兜底: 全部被过滤, 返回 top 20
+
+    return filtered
+
+
+def _predict_experiment_single(date_key: str, version: str):
+    """实验V4/V8单日预测，输出全部评分结果"""
+    import polars as pl
+    from datetime import date as date_type
+    from trainer.civilization.civilization_runtime import CivilizationRuntime
+    from trainer.genome.enhanced_event_engine import EnhancedEventEngine
+    from engines.universe.symbol_name_map import SymbolNameMap
+
+    cs_df = CivilizationRuntime._load_latest_cs(date_key)
+    if cs_df is None or cs_df.is_empty():
+        return None
+
+    cs_df = CivilizationRuntime._filter_by_universe(cs_df, date_key)
+
+    # 使用EnhancedEventEngine生成事件列（V4/V8需要）
+    event_wide = EnhancedEventEngine.compute_events(cs_df)
+    if 'code' in event_wide.columns and 'symbol' not in event_wide.columns:
+        event_wide = event_wide.rename({'code': 'symbol'})
+    ev_cols = [c for c in event_wide.columns if c not in ('date', 'symbol')]
+    event_wide = event_wide.with_columns(
+        [pl.col(c).fill_null(0.0).cast(pl.Float32).alias(c) for c in ev_cols]
+    )
+    cs_df = cs_df.join(event_wide, on=['symbol', 'date'], how='left')
+
+    if version == "v4":
+        scored = _compute_v4_score(cs_df)
+    else:
+        scored = _compute_v8_score(cs_df)
+
+    if scored is None:
+        return None
+
+    # V8 SMX 策略A 过滤: 排除 smx_slope_5 < -0.5 的股票
+    # 验证: v8 avg_last -0.99% → -0.19% (+0.80%), big_dn 20.1% → 15.7% (-4.4%)
+    if version == "v8":
+        scored = _apply_v8_smx_filter(scored, date_key)
+        if scored is None or scored.is_empty():
+            return None
+
+    if "name" not in scored.columns:
+        name_map = SymbolNameMap.get_name_map()
+        scored = scored.with_columns(
+            pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name")
+        )
+    return scored
+
+
+def _compute_v4_score(cs_df):
+    """V4: 事件硬过滤 + Hunter排名"""
+    import polars as pl
+
+    HUNTER_WEIGHTS = {
+        "ub": 1.5, "bb": 1.5, "band_width": 1.0,
+        "dif": 1.3, "macd": 1.5, "rsi1": 1.2,
+        "k": 1.3, "j": 1.5, "cci": 1.3, "adx": 1.2,
+    }
+    available_extreme = [e for e in _EXTREME_STRONG_EVENTS if e in cs_df.columns]
+    if not available_extreme:
+        return None
+    extreme_sum = pl.lit(0.0)
+    for e in available_extreme:
+        extreme_sum = extreme_sum + pl.col(e).fill_null(0.0)
+    cs_df = cs_df.with_columns(extreme_sum.alias('_extreme_count'))
+    filtered = cs_df.filter(pl.col('_extreme_count') > 0)
+    if len(filtered) < 5:
+        filtered = cs_df
+    available_false = [e for e in _FALSE_SIGNAL_EVENTS if e in filtered.columns]
+    if available_false:
+        false_sum = pl.lit(0.0)
+        for e in available_false:
+            false_sum = false_sum + pl.col(e).fill_null(0.0)
+        filtered = filtered.with_columns(false_sum.alias('_false_count'))
+        no_false = filtered.filter(pl.col('_false_count') < 2)
+        if len(no_false) >= 20:
+            filtered = no_false
+    avail = {f: w for f, w in HUNTER_WEIGHTS.items() if f in filtered.columns}
+    if not avail:
+        return None
+    rank_exprs = []
+    w_list = []
+    for f, w in avail.items():
+        abs_w = abs(w)
+        w_list.append(abs_w)
+        rank_exprs.append(pl.col(f).rank(method="average").cast(pl.Float64) / pl.len() * abs_w)
+    hunter_rank = pl.sum_horizontal(rank_exprs) / sum(w_list)
+    scored = filtered.select([
+        pl.col('symbol'),
+        hunter_rank.alias('rank_score'),
+        pl.col('_extreme_count').alias('extreme_count'),
+    ]).with_columns(
+        (pl.col('rank_score') * 0.7 + pl.col('extreme_count') * 0.3 / max(len(available_extreme), 1)).alias('score')
+    )
+    return scored.sort('score', descending=True)
+
+
+def _compute_v8_score(cs_df):
+    """V8: 突破前夜特征 (原始评分, 不含 ret_5d 惩罚)
+
+    注: ret_5d 惩罚已移除。验证表明 ret_5d 惩罚会使选股过度集中在
+    smx_slope_5 > 1.0 的强向上股票 (97.8%), 导致 SMX 策略A 过滤失效
+    (0% 股票 smx_slope_5 < -0.5), 且整体收益从 -0.99% 降至 -1.92%。
+    保留原始评分以匹配 Strategy A 验证条件。
+    """
+    import polars as pl
+
+    strong_score = pl.lit(0.0)
+    for ev, w in _PRE_STRONG_EVENTS.items():
+        if ev in cs_df.columns:
+            strong_score = strong_score + pl.col(ev).fill_null(0.0) * w
+    weak_score = pl.lit(0.0)
+    for ev, w in _PRE_WEAK_EVENTS.items():
+        if ev in cs_df.columns:
+            weak_score = weak_score + pl.col(ev).fill_null(0.0) * abs(w)
+    RANK_WEIGHTS = {
+        "dea": 2.0, "dif": 2.0, "k": 1.5, "d": 1.5,
+        "sd": 1.5, "zd": 1.5, "qd": 1.5, "j": 1.3,
+        "adtm": 1.0, "vol": 0.8,
+    }
+    avail = {f: w for f, w in RANK_WEIGHTS.items() if f in cs_df.columns}
+    if not avail:
+        return None
+    rank_exprs = []
+    w_list = []
+    for f, w in avail.items():
+        abs_w = abs(w)
+        w_list.append(abs_w)
+        rank_exprs.append(pl.col(f).rank(method="average").cast(pl.Float64) / pl.len() * abs_w)
+    factor_rank = pl.sum_horizontal(rank_exprs) / sum(w_list)
+    total_strong_w = sum(_PRE_STRONG_EVENTS.values())
+    total_weak_w = sum(abs(v) for v in _PRE_WEAK_EVENTS.values())
+    scored = cs_df.select([
+        pl.col('symbol'),
+        factor_rank.alias('factor_rank'),
+        (strong_score / total_strong_w).alias('strong_event'),
+        (weak_score / total_weak_w).alias('weak_event'),
+    ]).with_columns(
+        pl.when(pl.col('weak_event').is_null()).then(0.0).otherwise(pl.col('weak_event')).alias('weak_event')
+    ).with_columns(
+        (pl.col('factor_rank') * 0.40 + pl.col('strong_event') * 0.40 - pl.col('weak_event') * 0.20).alias('score')
+    )
+    return scored.sort('score', descending=True)
+
+
+def _cmd_civilization_v4_predict(args):
+    """实验V4: 事件硬过滤+Hunter排名预测"""
+    import polars as pl
+    from datetime import date as date_type
+    from engines.universe.symbol_name_map import SymbolNameMap
+
+    date_str = getattr(args, 'date', None)
+
+    if date_str is None:
+        # 从CS数据中获取最新日期
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df["date"].unique().to_list()])
+            except:
+                pass
+        if not trading_dates:
+            print("  ✗ 无CS数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+
+    print(f"\n{'='*60}")
+    print(f" 实验 V4 (事件硬过滤+Hunter排名) Predict — {date_display}")
+    print(f"{'='*60}")
+
+    scored = _predict_experiment_single(date_key, "v4")
+    if scored is None:
+        print("  ✗ 预测失败")
+        return False
+
+    symbols = scored["symbol"].to_list()
+    scores = scored["score"].to_list()
+    names = scored["name"].to_list() if "name" in scored.columns else [""] * len(symbols)
+
+    # 保存到实验目录
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+
+    scored_rows = pl.DataFrame({
+        "symbol": symbols,
+        "name": names,
+        "score": scores,
+        "rank": list(range(1, len(symbols) + 1)),
+        "species_id": ["SP_HUNTER_V4"] * len(symbols),
+        "source": ["v4"] * len(symbols),
+    })
+
+    # 增量更新parquet文件
+    output_path = exp_dir / "hunter_v4_top20.parquet"
+    date_val = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+    row_to_append = scored_rows.with_columns(pl.lit(date_val).alias("date"))
+
+    # 计算上榜天数 (基于已有历史 rank<=20, 排除当日)
+    history, hist_dates = _build_exp_history(str(output_path), exclude_dates={date_key})
+    is_new, consecutive, total = _compute_vanguard_listing_days(
+        date_key, symbols, history, hist_dates
+    )
+    row_to_append = row_to_append.with_columns([
+        pl.Series("is_new", is_new),
+        pl.Series("consecutive_days", consecutive),
+        pl.Series("total_days", total),
+    ])
+
+    if output_path.exists():
+        existing = pl.read_parquet(str(output_path))
+        existing = existing.filter(pl.col("date") != date_val)
+        combined = pl.concat([existing, row_to_append], how="diagonal_relaxed")
+    else:
+        combined = row_to_append
+    combined.write_parquet(str(output_path))
+
+    print(f"\n  预测结果 {len(symbols)} 只 (V4事件硬过滤+Hunter排名):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8} {'上榜':>10}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8} {'─'*10}")
+    for i in range(min(len(symbols), 20)):
+        new_tag = " NEW" if is_new[i] else ""
+        print(f"  {i+1:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f} {consecutive[i]}/{total[i]}{new_tag}")
+    if len(symbols) > 20:
+        print(f"  ... 共 {len(symbols)} 只，仅显示前20")
+
+    print(f"\n  保存至: {output_path}")
+    print()
+    return True
+
+
+def _cmd_civilization_v4_replay(args):
+    """实验V4: 事件硬过滤+Hunter排名Replay"""
+    import polars as pl
+    from datetime import date as date_type
+    from engines.universe.symbol_name_map import SymbolNameMap
+
+    start_date = getattr(args, 'start_date', None)
+    end_date = getattr(args, 'end_date', None)
+
+    # 获取交易日列表
+    trading_dates = []
+    cs_base = PathGuard.get_cs_path("daily")
+    for f in sorted(cs_base.glob("**/data.parquet")):
+        try:
+            df = pl.read_parquet(str(f), columns=["date"])
+            dates = sorted(df["date"].unique().to_list())
+            trading_dates.extend([str(d) for d in dates])
+        except:
+            pass
+    trading_dates = sorted(set(trading_dates))
+
+    if not trading_dates:
+        print("  ✗ 无交易日数据")
+        return False
+
+    if start_date:
+        sd_str = start_date.replace("-", "")
+    else:
+        sd_str = trading_dates[0]
+
+    if end_date:
+        ed_str = end_date.replace("-", "")
+    else:
+        ed_str = trading_dates[-1]
+
+    replay_dates = [d for d in trading_dates if sd_str <= d.replace("-", "")[:8] <= ed_str.replace("-", "")[:8]]
+    replay_keys = []
+    for d in replay_dates:
+        dk = d.replace("-", "")[:8]
+        if len(dk) == 8:
+            replay_keys.append(dk)
+
+    print(f"\n{'='*60}")
+    print(f" 实验 V4 (事件硬过滤+Hunter排名) Replay")
+    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
+    print(f"{'='*60}")
+
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+    name_map = SymbolNameMap.get_name_map()
+    output_path = exp_dir / "hunter_v4_top20.parquet"
+
+    # 预构建上榜历史 (排除 replay 范围, 因为会被重新生成)
+    replay_keys_set = set(replay_keys)
+    exp_history, exp_trading_dates = _build_exp_history(str(output_path), exclude_dates=replay_keys_set)
+
+    n_success = 0
+    n_fail = 0
+    top20_list = []
+
+    for i, date_key in enumerate(replay_keys):
+        try:
+            top20 = _predict_experiment_single(date_key, "v4")
+            if top20 is None:
+                n_fail += 1
+                continue
+
+            day_symbols = top20["symbol"].to_list()
+            is_new, consecutive, total = _compute_vanguard_listing_days(
+                date_key, day_symbols, exp_history, exp_trading_dates
+            )
+
+            date_val = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+            row = top20.with_columns([
+                pl.lit(date_val).alias("date"),
+                pl.lit("SP_HUNTER_V4").alias("species_id"),
+                pl.lit("v4").alias("source"),
+                pl.Series("is_new", is_new),
+                pl.Series("consecutive_days", consecutive),
+                pl.Series("total_days", total),
+            ])
+            top20_list.append(row)
+            n_success += 1
+
+            # 将当日上榜记录加入历史, 供下一日使用
+            for sym in day_symbols:
+                if sym not in exp_history:
+                    exp_history[sym] = set()
+                exp_history[sym].add(date_key)
+            exp_trading_dates.add(date_key)
+
+            if (i + 1) % 50 == 0 or i == len(replay_keys) - 1:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key}")
+
+        except Exception as e:
+            n_fail += 1
+            if n_fail <= 5:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key} FAILED: {e}")
+
+    # 合并保存（增量：保留范围外的历史数据）
+    if top20_list:
+        new_data = pl.concat(top20_list, how="diagonal_relaxed")
+        # 添加name列
+        if "name" not in new_data.columns:
+            new_data = new_data.with_columns(
+                pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name")
+            )
+        # 添加rank列
+        new_data = new_data.sort(["date", "score"], descending=[False, True])
+        new_data = new_data.with_columns(
+            pl.col("score").rank(method="ordinal", descending=True).over("date").alias("rank")
+        )
+
+        if output_path.exists():
+            existing = pl.read_parquet(str(output_path))
+            # 删除replay范围内的旧数据
+            replay_date_vals = set()
+            for dk in replay_keys:
+                replay_date_vals.add(date_type(int(dk[:4]), int(dk[4:6]), int(dk[6:8])))
+            existing = existing.filter(~pl.col("date").is_in(list(replay_date_vals)))
+            combined = pl.concat([existing, new_data], how="diagonal_relaxed")
+        else:
+            combined = new_data
+        cols = ["date", "symbol", "name", "rank", "score", "species_id", "source"]
+        extra_cols = [c for c in combined.columns if c not in cols]
+        combined = combined.select(cols + extra_cols)
+        combined.write_parquet(str(output_path))
+        print(f"\n  保存至: {output_path}")
+
+    print(f"\n  完成: {n_success} 成功, {n_fail} 失败 / {len(replay_keys)} 天")
+    print()
+    return True
+
+
+def _cmd_civilization_v8_predict(args):
+    """实验V8: 突破前夜特征预测"""
+    import polars as pl
+    from datetime import date as date_type
+    from engines.universe.symbol_name_map import SymbolNameMap
+
+    date_str = getattr(args, 'date', None)
+
+    if date_str is None:
+        # 从CS数据中获取最新日期
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df["date"].unique().to_list()])
+            except:
+                pass
+        if not trading_dates:
+            print("  ✗ 无CS数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+
+    print(f"\n{'='*60}")
+    print(f" 实验 V8 (突破前夜特征) Predict — {date_display}")
+    print(f"{'='*60}")
+
+    scored = _predict_experiment_single(date_key, "v8")
+    if scored is None:
+        print("  ✗ 预测失败")
+        return False
+
+    symbols = scored["symbol"].to_list()
+    scores = scored["score"].to_list()
+    names = scored["name"].to_list() if "name" in scored.columns else [""] * len(symbols)
+
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+
+    scored_rows = pl.DataFrame({
+        "symbol": symbols,
+        "name": names,
+        "score": scores,
+        "rank": list(range(1, len(symbols) + 1)),
+        "species_id": ["SP_HUNTER_V8"] * len(symbols),
+        "source": ["v8"] * len(symbols),
+    })
+
+    output_path = exp_dir / "hunter_v8_top20.parquet"
+    date_val = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+    row_to_append = scored_rows.with_columns(pl.lit(date_val).alias("date"))
+
+    # 计算上榜天数 (基于已有历史 rank<=20, 排除当日)
+    history, hist_dates = _build_exp_history(str(output_path), exclude_dates={date_key})
+    is_new, consecutive, total = _compute_vanguard_listing_days(
+        date_key, symbols, history, hist_dates
+    )
+    row_to_append = row_to_append.with_columns([
+        pl.Series("is_new", is_new),
+        pl.Series("consecutive_days", consecutive),
+        pl.Series("total_days", total),
+    ])
+
+    if output_path.exists():
+        existing = pl.read_parquet(str(output_path))
+        existing = existing.filter(pl.col("date") != date_val)
+        combined = pl.concat([existing, row_to_append], how="diagonal_relaxed")
+    else:
+        combined = row_to_append
+    combined.write_parquet(str(output_path))
+
+    print(f"\n  预测结果 {len(symbols)} 只 (V8突破前夜特征):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8} {'上榜':>10}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8} {'─'*10}")
+    for i in range(min(len(symbols), 20)):
+        new_tag = " NEW" if is_new[i] else ""
+        print(f"  {i+1:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f} {consecutive[i]}/{total[i]}{new_tag}")
+    if len(symbols) > 20:
+        print(f"  ... 共 {len(symbols)} 只，仅显示前20")
+
+    print(f"\n  保存至: {output_path}")
+    print()
+    return True
+
+
+def _cmd_civilization_v8_replay(args):
+    """实验V8: 突破前夜特征Replay"""
+    import polars as pl
+    from datetime import date as date_type
+    from engines.universe.symbol_name_map import SymbolNameMap
+
+    start_date = getattr(args, 'start_date', None)
+    end_date = getattr(args, 'end_date', None)
+
+    trading_dates = []
+    cs_base = PathGuard.get_cs_path("daily")
+    for f in sorted(cs_base.glob("**/data.parquet")):
+        try:
+            df = pl.read_parquet(str(f), columns=["date"])
+            dates = sorted(df["date"].unique().to_list())
+            trading_dates.extend([str(d) for d in dates])
+        except:
+            pass
+    trading_dates = sorted(set(trading_dates))
+
+    if not trading_dates:
+        print("  ✗ 无交易日数据")
+        return False
+
+    if start_date:
+        sd_str = start_date.replace("-", "")
+    else:
+        sd_str = trading_dates[0]
+
+    if end_date:
+        ed_str = end_date.replace("-", "")
+    else:
+        ed_str = trading_dates[-1]
+
+    replay_dates = [d for d in trading_dates if sd_str <= d.replace("-", "")[:8] <= ed_str.replace("-", "")[:8]]
+    replay_keys = []
+    for d in replay_dates:
+        dk = d.replace("-", "")[:8]
+        if len(dk) == 8:
+            replay_keys.append(dk)
+
+    print(f"\n{'='*60}")
+    print(f" 实验 V8 (突破前夜特征) Replay")
+    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
+    print(f"{'='*60}")
+
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+    name_map = SymbolNameMap.get_name_map()
+    output_path = exp_dir / "hunter_v8_top20.parquet"
+
+    # 预构建上榜历史 (排除 replay 范围, 因为会被重新生成)
+    replay_keys_set = set(replay_keys)
+    exp_history, exp_trading_dates = _build_exp_history(str(output_path), exclude_dates=replay_keys_set)
+
+    n_success = 0
+    n_fail = 0
+    top20_list = []
+
+    for i, date_key in enumerate(replay_keys):
+        try:
+            top20 = _predict_experiment_single(date_key, "v8")
+            if top20 is None:
+                n_fail += 1
+                continue
+
+            day_symbols = top20["symbol"].to_list()
+            is_new, consecutive, total = _compute_vanguard_listing_days(
+                date_key, day_symbols, exp_history, exp_trading_dates
+            )
+
+            date_val = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+            row = top20.with_columns([
+                pl.lit(date_val).alias("date"),
+                pl.lit("SP_HUNTER_V8").alias("species_id"),
+                pl.lit("v8").alias("source"),
+                pl.Series("is_new", is_new),
+                pl.Series("consecutive_days", consecutive),
+                pl.Series("total_days", total),
+            ])
+            top20_list.append(row)
+            n_success += 1
+
+            # 将当日上榜记录加入历史, 供下一日使用
+            for sym in day_symbols:
+                if sym not in exp_history:
+                    exp_history[sym] = set()
+                exp_history[sym].add(date_key)
+            exp_trading_dates.add(date_key)
+
+            if (i + 1) % 50 == 0 or i == len(replay_keys) - 1:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key}")
+
+        except Exception as e:
+            n_fail += 1
+            if n_fail <= 5:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key} FAILED: {e}")
+
+    if top20_list:
+        new_data = pl.concat(top20_list, how="diagonal_relaxed")
+        if "name" not in new_data.columns:
+            new_data = new_data.with_columns(
+                pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name")
+            )
+        new_data = new_data.sort(["date", "score"], descending=[False, True])
+        new_data = new_data.with_columns(
+            pl.col("score").rank(method="ordinal", descending=True).over("date").alias("rank")
+        )
+
+        if output_path.exists():
+            existing = pl.read_parquet(str(output_path))
+            # 删除replay范围内的旧数据
+            replay_date_vals = set()
+            for dk in replay_keys:
+                replay_date_vals.add(date_type(int(dk[:4]), int(dk[4:6]), int(dk[6:8])))
+            existing = existing.filter(~pl.col("date").is_in(list(replay_date_vals)))
+            combined = pl.concat([existing, new_data], how="diagonal_relaxed")
+        else:
+            combined = new_data
+        cols = ["date", "symbol", "name", "rank", "score", "species_id", "source"]
+        extra_cols = [c for c in combined.columns if c not in cols]
+        combined = combined.select(cols + extra_cols)
+        combined.write_parquet(str(output_path))
+        print(f"\n  保存至: {output_path}")
+
+    print(f"\n  完成: {n_success} 成功, {n_fail} 失败 / {len(replay_keys)} 天")
+    print()
+    return True
+
+
+# ===== 实验 Vanguard 先锋物种 =====
+
+def _build_exp_history(parquet_path, exclude_dates=None):
+    """从实验 parquet (V4/V8) 构建上榜历史, 仅基于 rank <= 20
+
+    与 _build_vanguard_history 语义一致, 但额外过滤 rank <= 20,
+    因为 V4/V8 parquet 包含全部排名行, 上榜天数只应基于 top20.
+
+    Args:
+        parquet_path: parquet 文件路径
+        exclude_dates: 需要排除的日期集合 (YYYYMMDD 字符串)
+
+    Returns:
+        (history: {symbol: set(date_keys)}, trading_dates: set(date_keys))
+    """
+    import polars as pl
+    import os
+
+    history = {}
+    trading_dates = set()
+    exclude_set = exclude_dates or set()
+
+    if not os.path.exists(parquet_path):
+        return history, trading_dates
+
+    try:
+        df = pl.read_parquet(parquet_path, columns=["symbol", "date", "rank"])
+        df = df.filter(pl.col("rank") <= 20)
+        for row in df.iter_rows(named=True):
+            sym = row["symbol"]
+            d = row["date"]
+            dk = str(d).replace("-", "")[:8]
+            if dk in exclude_set:
+                continue
+            if sym not in history:
+                history[sym] = set()
+            history[sym].add(dk)
+            trading_dates.add(dk)
+    except Exception:
+        pass
+
+    return history, trading_dates
+
+
+def _build_vanguard_history(parquet_path, exclude_dates=None):
+    """从 vanguard_top20.parquet 构建上榜历史记录
+
+    Args:
+        parquet_path: vanguard_top20.parquet 路径
+        exclude_dates: 需要排除的日期集合 (YYYYMMDD 字符串)
+
+    Returns:
+        (history: {symbol: set(date_keys)}, trading_dates: set(date_keys))
+    """
+    import polars as pl
+    import os
+
+    history = {}
+    trading_dates = set()
+    exclude_set = exclude_dates or set()
+
+    if not os.path.exists(parquet_path):
+        return history, trading_dates
+
+    try:
+        df = pl.read_parquet(parquet_path, columns=["symbol", "date"])
+        for row in df.iter_rows(named=True):
+            sym = row["symbol"]
+            d = row["date"]
+            dk = str(d).replace("-", "")[:8]
+            if dk in exclude_set:
+                continue
+            if sym not in history:
+                history[sym] = set()
+            history[sym].add(dk)
+            trading_dates.add(dk)
+    except Exception:
+        pass
+
+    return history, trading_dates
+
+
+def _compute_vanguard_listing_days(target_date_key, symbols, history, trading_dates):
+    """从历史字典计算 Vanguard 上榜天数（与 _compute_listing_days 语义一致）
+
+    Args:
+        target_date_key: 当日日期 YYYYMMDD
+        symbols: 当日预测的股票列表
+        history: {symbol: set(date_keys)} 历史记录（不含当日）
+        trading_dates: 所有交易日的集合（YYYYMMDD）
+
+    Returns:
+        (is_new_list, consecutive_list, total_list)
+    """
+    # 将当前日加入历史副本
+    temp_history = {k: set(v) for k, v in history.items()}
+    for sym in symbols:
+        if sym not in temp_history:
+            temp_history[sym] = set()
+        temp_history[sym].add(target_date_key)
+
+    all_dates = sorted(set(trading_dates) | {target_date_key})
+    recent_dates = [d for d in all_dates if d <= target_date_key][-20:]
+
+    is_new_list = []
+    consecutive_list = []
+    total_list = []
+
+    for sym in symbols:
+        hist = temp_history.get(sym, set())
+        total = sum(1 for d in recent_dates if d in hist)
+        consecutive = 0
+        for d in reversed(recent_dates):
+            if d in hist:
+                consecutive += 1
+            else:
+                break
+        is_new_list.append(total == 1)
+        consecutive_list.append(consecutive)
+        total_list.append(total)
+
+    return is_new_list, consecutive_list, total_list
+
+
+def _cmd_civilization_vanguard_predict(args):
+    """实验 Vanguard (先锋突破前夜) 预测"""
+    import polars as pl
+    from datetime import date as date_type
+    from engines.universe.symbol_name_map import SymbolNameMap
+    from sandbox.experiments.vanguard_species import predict_vanguard, SPECIES_ID, SOURCE
+
+    date_str = getattr(args, 'date', None)
+
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df["date"].unique().to_list()])
+            except Exception:
+                pass
+        if not trading_dates:
+            print("  ✗ 无CS数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+
+    print(f"\n{'='*60}")
+    print(f" 实验 Vanguard (先锋突破前夜) Predict — {date_display}")
+    print(f"{'='*60}")
+
+    scored = predict_vanguard(date_key, n=0)  # 0 = 全部
+    if scored is None:
+        print("  ✗ 预测失败")
+        return False
+
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+    output_path = exp_dir / "vanguard_top20.parquet"
+
+    # 计算上榜天数（基于已有历史，排除当日）
+    symbols_list = scored["symbol"].to_list()
+    history, hist_dates = _build_vanguard_history(output_path, exclude_dates={date_key})
+    is_new, consecutive, total = _compute_vanguard_listing_days(date_key, symbols_list, history, hist_dates)
+
+    date_val = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+    row_to_append = scored.with_columns(pl.lit(date_val).alias("date"))
+    # 重新计算 rank（按 score 降序）
+    row_to_append = row_to_append.sort("score", descending=True)
+    row_to_append = row_to_append.with_columns(
+        pl.col("score").rank(method="ordinal", descending=True).alias("rank")
+    )
+    # 附加上榜天数列
+    row_to_append = row_to_append.with_columns([
+        pl.Series("is_new", is_new),
+        pl.Series("consecutive_days", consecutive),
+        pl.Series("total_days", total),
+    ])
+    if output_path.exists():
+        existing = pl.read_parquet(str(output_path))
+        existing = existing.filter(pl.col("date") != date_val)
+        combined = pl.concat([existing, row_to_append], how="diagonal_relaxed")
+    else:
+        combined = row_to_append
+    combined = combined.sort(["date", "rank"])
+    combined.write_parquet(str(output_path))
+
+    symbols = scored["symbol"].to_list()
+    names = scored["name"].to_list()
+    scores = scored["score"].to_list()
+
+    print(f"\n  预测结果 {len(symbols)} 只 (Vanguard先锋突破前夜):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8} {'上榜':>10}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8} {'─'*10}")
+    for i in range(min(len(symbols), 20)):
+        new_tag = " NEW" if is_new[i] else ""
+        print(f"  {i+1:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f} {consecutive[i]}/{total[i]}{new_tag}")
+    if len(symbols) > 20:
+        print(f"  ... 共 {len(symbols)} 只，仅显示前20")
+
+    print(f"\n  保存至: {output_path}")
+    print(f"  Web 页面切换至 🚀 Vanguard 数据源即可查看 {date_display} 的 Top20")
+    print()
+    return True
+
+
+def _cmd_civilization_vanguard_replay(args):
+    """实验 Vanguard (先锋突破前夜) Replay"""
+    import polars as pl
+    from datetime import date as date_type
+    from engines.universe.symbol_name_map import SymbolNameMap
+    from sandbox.experiments.vanguard_species import predict_vanguard
+
+    start_date = getattr(args, 'start_date', None)
+    end_date = getattr(args, 'end_date', None)
+
+    trading_dates = []
+    cs_base = PathGuard.get_cs_path("daily")
+    for f in sorted(cs_base.glob("**/data.parquet")):
+        try:
+            df = pl.read_parquet(str(f), columns=["date"])
+            dates = sorted(df["date"].unique().to_list())
+            trading_dates.extend([str(d) for d in dates])
+        except Exception:
+            pass
+    trading_dates = sorted(set(trading_dates))
+
+    if not trading_dates:
+        print("  ✗ 无交易日数据")
+        return False
+
+    if start_date:
+        sd_str = start_date.replace("-", "")
+    else:
+        sd_str = trading_dates[0]
+
+    if end_date:
+        ed_str = end_date.replace("-", "")
+    else:
+        ed_str = trading_dates[-1]
+
+    replay_dates = [d for d in trading_dates if sd_str <= d.replace("-", "")[:8] <= ed_str.replace("-", "")[:8]]
+    replay_keys = []
+    for d in replay_dates:
+        dk = d.replace("-", "")[:8]
+        if len(dk) == 8:
+            replay_keys.append(dk)
+
+    print(f"\n{'='*60}")
+    print(f" 实验 Vanguard (先锋突破前夜) Replay")
+    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
+    print(f"{'='*60}")
+
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+    name_map = SymbolNameMap.get_name_map()
+    output_path = exp_dir / "vanguard_top20.parquet"
+
+    # 预构建上榜历史（排除replay范围内的日期，因为会被重新生成）
+    replay_keys_set = set(replay_keys)
+    vg_history, vg_trading_dates = _build_vanguard_history(output_path, exclude_dates=replay_keys_set)
+
+    n_success = 0
+    n_fail = 0
+    top20_list = []
+
+    for i, date_key in enumerate(replay_keys):
+        try:
+            top20 = predict_vanguard(date_key, n=0)
+            if top20 is None:
+                n_fail += 1
+                continue
+
+            # 计算上榜天数（基于已有历史 + 当日）
+            day_symbols = top20["symbol"].to_list()
+            is_new, consecutive, total = _compute_vanguard_listing_days(
+                date_key, day_symbols, vg_history, vg_trading_dates
+            )
+
+            date_val = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+            row = top20.with_columns([
+                pl.lit(date_val).alias("date"),
+                pl.Series("is_new", is_new),
+                pl.Series("consecutive_days", consecutive),
+                pl.Series("total_days", total),
+            ])
+            top20_list.append(row)
+            n_success += 1
+
+            # 将当日上榜记录加入历史，供下一日使用
+            for sym in day_symbols:
+                if sym not in vg_history:
+                    vg_history[sym] = set()
+                vg_history[sym].add(date_key)
+            vg_trading_dates.add(date_key)
+
+            if (i + 1) % 50 == 0 or i == len(replay_keys) - 1:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key}")
+
+        except Exception as e:
+            n_fail += 1
+            if n_fail <= 5:
+                print(f"  [{i+1}/{len(replay_keys)}] {date_key} FAILED: {e}")
+
+    if top20_list:
+        new_data = pl.concat(top20_list, how="diagonal_relaxed")
+        if "name" not in new_data.columns:
+            new_data = new_data.with_columns(
+                pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name")
+            )
+        new_data = new_data.sort(["date", "score"], descending=[False, True])
+        new_data = new_data.with_columns(
+            pl.col("score").rank(method="ordinal", descending=True).over("date").alias("rank")
+        )
+
+        output_path = exp_dir / "vanguard_top20.parquet"
+        if output_path.exists():
+            existing = pl.read_parquet(str(output_path))
+            replay_date_vals = set()
+            for dk in replay_keys:
+                replay_date_vals.add(date_type(int(dk[:4]), int(dk[4:6]), int(dk[6:8])))
+            existing = existing.filter(~pl.col("date").is_in(list(replay_date_vals)))
+            combined = pl.concat([existing, new_data], how="diagonal_relaxed")
+        else:
+            combined = new_data
+        cols = ["date", "symbol", "name", "rank", "score", "species_id", "source"]
+        extra_cols = [c for c in combined.columns if c not in cols]
+        combined = combined.select(cols + extra_cols)
+        combined.write_parquet(str(output_path))
+        print(f"\n  保存至: {output_path}")
+
+    print(f"\n  完成: {n_success} 成功, {n_fail} 失败 / {len(replay_keys)} 天")
+    print()
+    return True
+
+
+def _cmd_civilization_range_v11_predict(args):
+    """实验 Range V1.1 (震荡物种) 单日预测
+
+    用法: th civilization range-v11-predict [--date YYYY-MM-DD]
+    每天数据更新后手动执行, 输出当日 Range V1.1 top20。
+
+    Regime 状态仅作展示, 不阻断预测输出 (2026-07-08 修正):
+      用户明确要求: "我从来没有要求输出预测有regime限制, 不管什么市场都要输出.
+      训练过程是用震荡市场训练, 但是输出预测没有任何限制."
+      Regime 检测仅用于显示当前市场状态, 无论 range/down/up 都正常输出 top20.
+    """
+    import polars as pl
+    from datetime import date as date_type
+    from sandbox.experiments.range_v11_species import (
+        predict_range_v11, add_listing_days, save_top20,
+    )
+    from sandbox.experiments.regime_detector import RegimeDetector
+
+    date_str = getattr(args, 'date', None)
+
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df["date"].unique().to_list()])
+            except Exception:
+                pass
+        if not trading_dates:
+            print("  ✗ 无CS数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+
+    print(f"\n{'='*60}")
+    print(f" 实验 Range V1.1 (震荡物种) Predict — {date_display}")
+    print(f"{'='*60}")
+
+    # Regime 检测 (ZZ1000) — 仅展示市场状态, 不阻断预测
+    try:
+        regime = RegimeDetector.classify(target_dt)
+        feat = RegimeDetector.get_features(target_dt)
+        label = RegimeDetector.regime_label_cn(regime)
+        print(f"  ZZ1000 Regime: {regime} ({label}) [仅展示, 不阻断预测]")
+        print(f"    vol_20={feat['vol_20']:.2f}%, ret_5d={feat['ret_5d']:.2%}, "
+              f"close_vs_ma20={feat['close_vs_ma20']:.2%}")
+    except Exception as e:
+        print(f"  ZZ1000 Regime: 检测失败 ({e}), 继续预测")
+
+    # 预测 (无论 regime 如何都输出)
+    scored = predict_range_v11(date_key, n=20)
+    if scored is None:
+        print("  ✗ 预测失败 (无事件或无候选)")
+        return False
+
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+    output_path = exp_dir / "range_v11_top20.parquet"
+
+    # 合并到已有 parquet (替换当日数据)
+    if output_path.exists():
+        existing = pl.read_parquet(str(output_path))
+        existing = existing.filter(pl.col("date") != target_dt)
+        combined = pl.concat([existing, scored], how="diagonal_relaxed")
+    else:
+        combined = scored
+
+    # 重算上榜天数
+    combined = add_listing_days(combined)
+    combined = combined.sort(["date", "rank"])
+
+    # 列顺序 (与 v4/v8 一致)
+    cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+            "is_new", "consecutive_days", "total_days"]
+    extra_cols = [c for c in combined.columns if c not in cols]
+    combined = combined.select(cols + extra_cols)
+    combined.write_parquet(str(output_path))
+
+    # 打印 top20
+    symbols = scored["symbol"].to_list()
+    names = scored["name"].to_list()
+    scores = scored["score"].to_list()
+    ranks = scored["rank"].to_list()
+
+    print(f"\n  预测结果 {len(symbols)} 只 (Range V1.1 震荡物种):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8}")
+    for i in range(min(len(symbols), 20)):
+        print(f"  {ranks[i]:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f}")
+
+    print(f"\n  保存至: {output_path}")
+    print(f"  Web 实验页面切换至 Range v1.1 即可查看 {date_display} 的 Top20")
+    print()
+    return True
+
+
+def _cmd_civilization_range_v11_replay(args):
+    """实验 Range V1.1 (震荡物种) 全量 Replay
+
+    用法: th civilization range-v11-replay [--start-date 2022-01-01] [--end-date 2026-07-07]
+    对 2022-2026 所有交易日进行 replay, 无论 regime 如何都输出 top20.
+    Regime 仅作展示 (2026-07-08 修正): 不再过滤非 range 市场, 处理全部交易日.
+    """
+    import polars as pl
+    from sandbox.experiments.range_v11_species import (
+        replay_range_v11, add_listing_days, save_top20,
+    )
+
+    start_date = getattr(args, 'start_date', None)
+    end_date = getattr(args, 'end_date', None)
+
+    print(f"\n{'='*60}")
+    print(f" 实验 Range V1.1 (震荡物种) Replay")
+    print(f"{'='*60}")
+
+    result = replay_range_v11(start_date, end_date)
+
+    if result.is_empty():
+        print("\n  ✗ 无 replay 数据生成")
+        return False
+
+    # 添加上榜天数
+    print(f"\n  计算上榜天数统计...")
+    result = add_listing_days(result)
+
+    # 列顺序
+    cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+            "is_new", "consecutive_days", "total_days"]
+    extra_cols = [c for c in result.columns if c not in cols]
+    result = result.select(cols + extra_cols)
+    result = result.sort(["date", "rank"])
+
+    # 保存
+    save_top20(result)
+
+    # 统计
+    n_new = result.filter(pl.col("is_new")).height
+    avg_consec = result["consecutive_days"].mean()
+    avg_total = result["total_days"].mean()
+    print(f"\n  上榜天数统计:")
+    print(f"    首次上榜: {n_new}/{len(result)} ({n_new/len(result)*100:.1f}%)")
+    print(f"    平均连续上榜: {avg_consec:.1f} 天")
+    print(f"    平均总上榜: {avg_total:.1f} 天")
+
+    # 按年统计
+    print(f"\n  按年统计:")
+    result = result.with_columns(pl.col("date").dt.year().alias("year"))
+    year_stats = (
+        result.group_by("year")
+        .agg([
+            pl.col("date").n_unique().alias("n_days"),
+            pl.len().alias("n_rows"),
+            pl.col("score").mean().alias("avg_score"),
+            pl.col("is_new").sum().alias("n_new"),
+        ])
+        .sort("year")
+    )
+    print(year_stats)
+
+    print(f"\n  Web 实验页面切换至 Range v1.1 即可查看全量 replay Top20")
+    print()
+    return True
+
+
+def _cmd_civilization_acos21_mp_predict(args):
+    """实验 ACOS 2.1-MP (多周期增强) 单日预测
+
+    用法: th civilization acos21-mp-predict [--date YYYY-MM-DD] [--n 20]
+    在 ACOS 2.1 的 4 物种融合框架上, 引入 Range V1.1 多周期事件加权增强。
+    """
+    import polars as pl
+    from datetime import date as date_type
+    from sandbox.experiments.acos21_mp_species import predict_acos21_mp, OUTPUT_PATH
+
+    date_str = getattr(args, 'date', None)
+    n = getattr(args, 'n', 20)
+
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df["date"].unique().to_list()])
+            except Exception:
+                pass
+        if not trading_dates:
+            print("  ✗ 无CS数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+
+    print(f"\n{'='*60}")
+    print(f" 实验 ACOS 2.1-MP (多周期增强) Predict — {date_display}")
+    print(f"{'='*60}")
+
+    result = predict_acos21_mp(date_key, n=n)
+    if result is None or result.is_empty():
+        print("  ✗ 预测失败")
+        return False
+
+    # 保存/合并
+    if OUTPUT_PATH.exists():
+        existing = pl.read_parquet(str(OUTPUT_PATH))
+        existing = existing.filter(pl.col("date") != target_dt)
+        combined = pl.concat([existing, result], how="diagonal_relaxed")
+    else:
+        combined = result
+
+    combined = combined.sort(["date", "rank"])
+    combined.write_parquet(str(OUTPUT_PATH))
+
+    # 打印 top20
+    print(f"\n  预测结果 {len(result)} 只 (ACOS 2.1-MP):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<12} {'评分':>8} {'主导物种':<15} {'环境':<10}")
+    print(f"  {'─'*4} {'─'*10} {'─'*12} {'─'*8} {'─'*15} {'─'*10}")
+    for r in result.iter_rows(named=True):
+        print(f"  {r['rank']:<4} {r['symbol']:<10} {r['name']:<12} {r['score']:>8.4f} "
+              f"{r['contributing_species']:<15} {r['regime']:<10}")
+
+    print(f"\n  保存至: {OUTPUT_PATH}")
+    print()
+    return True
+
+
+def _cmd_civilization_acos21_mp_replay(args):
+    """实验 ACOS 2.1-MP (多周期增强) 全量 Replay
+
+    用法: th civilization acos21-mp-replay [--start-date 2025-01-01] [--end-date 2026-07-03]
+    对 2025-2026 所有交易日进行 replay, 输出 top20。
+    """
+    import polars as pl
+    from sandbox.experiments.acos21_mp_species import replay_acos21_mp, OUTPUT_PATH
+
+    start_date = getattr(args, 'start_date', None) or "2025-01-01"
+    end_date = getattr(args, 'end_date', None) or "2026-07-03"
+
+    print(f"\n{'='*60}")
+    print(f" 实验 ACOS 2.1-MP (多周期增强) Replay")
+    print(f"{'='*60}")
+
+    result = replay_acos21_mp(start_date, end_date)
+
+    if result.is_empty():
+        print("\n  ✗ 无 replay 数据生成")
+        return False
+
+    result = result.sort(["date", "rank"])
+
+    # 按年统计
+    print(f"\n  按年统计:")
+    result = result.with_columns(pl.col("date").dt.year().alias("year"))
+    year_stats = (
+        result.group_by("year")
+        .agg([
+            pl.col("date").n_unique().alias("n_days"),
+            pl.len().alias("n_rows"),
+            pl.col("score").mean().alias("avg_score"),
+        ])
+        .sort("year")
+    )
+    print(year_stats)
+
+    # 主导物种分布
+    print(f"\n  主导物种分布:")
+    sp_stats = (
+        result.group_by("contributing_species")
+        .agg([pl.len().alias("n_rows"), pl.col("score").mean().alias("avg_score")])
+        .sort("n_rows", descending=True)
+    )
+    print(sp_stats)
+
+    print(f"\n  保存至: {OUTPUT_PATH}")
+    print()
+    return True
+
+
+def _cmd_civilization_acos21_mp_wf_predict(args):
+    """实验 ACOS 2.1-MP Walkforward (v2 4项改进) 单日预测
+
+    用法: th civilization acos21-mp-wf-predict [--date YYYY-MM-DD] [--n 20]
+    基于 v2 walkforward IC (消除前瞻偏差), 4 项改进:
+      1. 跨窗口 IC 一致性筛选
+      2. 动态 MP_WEIGHT (Confidence-Adaptive)
+      3. 低质量降级 (Quality Gating)
+      4. Regime-Aware 权重
+    需先预计算 IC 缓存: python3 sandbox/experiments/acos21_mp_wf_species.py --precompute
+    """
+    import polars as pl
+    from datetime import date as date_type
+    from sandbox.experiments.acos21_mp_wf_species import (
+        predict_acos21_mp_wf, WF_PRODUCTION_OUTPUT_PATH, WF_IC_CACHE_PATH,
+    )
+
+    date_str = getattr(args, 'date', None)
+    n = getattr(args, 'n', 20)
+
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df["date"].unique().to_list()])
+            except Exception:
+                pass
+        if not trading_dates:
+            print("  ✗ 无CS数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+
+    print(f"\n{'='*60}")
+    print(f" 实验 ACOS 2.1-MP Walkforward (v2 4项改进) Predict — {date_display}")
+    print(f"{'='*60}")
+
+    if not WF_IC_CACHE_PATH.exists():
+        print(f"  ✗ IC 缓存不存在: {WF_IC_CACHE_PATH}")
+        print(f"  请先运行: python3 sandbox/experiments/acos21_mp_wf_species.py --precompute")
+        return False
+
+    result = predict_acos21_mp_wf(date_key, n=n)
+    if result is None or result.is_empty():
+        print("  ✗ 预测失败")
+        return False
+
+    # 保存/合并
+    if WF_PRODUCTION_OUTPUT_PATH.exists():
+        existing = pl.read_parquet(str(WF_PRODUCTION_OUTPUT_PATH))
+        existing = existing.filter(pl.col("date") != target_dt)
+        combined = pl.concat([existing, result], how="diagonal_relaxed")
+    else:
+        combined = result
+
+    combined = combined.sort(["date", "rank"])
+    combined.write_parquet(str(WF_PRODUCTION_OUTPUT_PATH))
+
+    # 打印 top20
+    print(f"\n  预测结果 {len(result)} 只 (ACOS 2.1-MP Walkforward):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<12} {'评分':>8} {'主导物种':<15} {'环境':<10}")
+    print(f"  {'─'*4} {'─'*10} {'─'*12} {'─'*8} {'─'*15} {'─'*10}")
+    for r in result.iter_rows(named=True):
+        print(f"  {r['rank']:<4} {r['symbol']:<10} {r['name']:<12} {r['score']:>8.4f} "
+              f"{r['contributing_species']:<15} {r['regime']:<10}")
+
+    print(f"\n  保存至: {WF_PRODUCTION_OUTPUT_PATH}")
+    print()
+    return True
+
+
+def _cmd_civilization_acos21_mp_wf_replay(args):
+    """实验 ACOS 2.1-MP Walkforward (v2 4项改进) 全量 Replay
+
+    用法: th civilization acos21-mp-wf-replay [--start-date 2025-01-01] [--end-date 2026-07-03]
+    基于 v2 walkforward IC, 对指定日期范围进行 replay。
+    """
+    from sandbox.experiments.acos21_mp_wf_species import (
+        replay_acos21_mp_wf, WF_IC_CACHE_PATH,
+    )
+
+    start_date = getattr(args, 'start_date', None) or "2025-01-01"
+    end_date = getattr(args, 'end_date', None) or "2026-07-03"
+
+    print(f"\n{'='*60}")
+    print(f" 实验 ACOS 2.1-MP Walkforward (v2 4项改进) Replay")
+    print(f"{'='*60}")
+
+    if not WF_IC_CACHE_PATH.exists():
+        print(f"  ✗ IC 缓存不存在: {WF_IC_CACHE_PATH}")
+        print(f"  请先运行: python3 sandbox/experiments/acos21_mp_wf_species.py --precompute")
+        return False
+
+    result = replay_acos21_mp_wf(start_date, end_date)
+
+    if result.is_empty():
+        print("\n  ✗ 无 replay 数据生成")
+        return False
+
+    print()
+    return True
+
+
+def _cmd_civilization_cross_mp_predict(args):
+    """实验 跨周期物种 (Cross-Period, 日线+60min 协同) 单日预测
+
+    用法: th civilization cross-mp-predict [--date YYYY-MM-DD] [--n 20]
+    基于 4 动量/突破物种 + 64 筛选 combo (Phase 6/7, V2 多均线趋势检测 MA5/10/20/30/60/135),
+    用当日最新特征生成 Top20。
+    """
+    import polars as pl
+    from datetime import date as date_type
+    from sandbox.experiments.cross_mp_species import predict_cross_mp, OUTPUT_PATH
+
+    date_str = getattr(args, 'date', None)
+    n = getattr(args, 'n', 20)
+
+    if date_str is None:
+        # 默认取最新交易日
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df_d = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df_d["date"].unique().to_list()])
+            except Exception:
+                pass
+        if not trading_dates:
+            print("  ✗ 无 CS 数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    # YYYY-MM-DD → YYYYMMDD
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+
+    print(f"\n{'='*60}")
+    print(f" 实验 跨周期物种 (Cross-Period, 日线+60min 协同) Predict — {date_display}")
+    print(f"{'='*60}")
+
+    result = predict_cross_mp(date_key, n=n)
+    if result.is_empty():
+        print("  ✗ 预测失败")
+        return False
+
+    # 合并到 OUTPUT_PATH (覆盖当日)
+    if OUTPUT_PATH.exists():
+        try:
+            existing = pl.read_parquet(str(OUTPUT_PATH))
+            existing = existing.filter(pl.col("date") != target_dt)
+            combined = pl.concat([existing, result], how="diagonal_relaxed")
+        except Exception:
+            combined = result
+    else:
+        combined = result
+    combined = combined.sort(["date", "rank"])
+    PathGuard.ensure_dir(OUTPUT_PATH.parent)
+    combined.write_parquet(str(OUTPUT_PATH))
+
+    # 打印 top20
+    print(f"\n  Top20 (目标日期 {date_display}):")
+    print(f"  {'rank':>4} {'symbol':>10} {'name':<12} {'score':>10} {'species_id':<25} {'new':>5} {'consec':>7} {'total':>7}")
+    print(f"  {'-'*4} {'-'*10} {'-'*12} {'-'*10} {'-'*25} {'-'*5} {'-'*7} {'-'*7}")
+    for r in result.head(n).iter_rows(named=True):
+        is_new_tag = "✓" if r.get("is_new", False) else " "
+        print(f"  {r['rank']:>4} {r['symbol']:>10} {r.get('name',''):<12} "
+              f"{r['score']:>10.4f} {r['species_id']:<25} {is_new_tag:>5} "
+              f"{r.get('consecutive_days',1):>7} {r.get('total_days',1):>7}")
+
+    # 物种分布
+    sp_dist = result.group_by("species_id").agg(
+        pl.len().alias("n"),
+        pl.col("score").mean().alias("avg_score"),
+    ).sort("n", descending=True)
+    print(f"\n  物种分布:")
+    print(sp_dist)
+
+    print(f"\n  保存: {OUTPUT_PATH}")
+    print()
+    return True
+
+
+def _cmd_civilization_cross_mp_replay(args):
+    """实验 跨周期物种 (Cross-Period, 日线+60min 协同) 全量 Replay
+
+    用法: th civilization cross-mp-replay [--start-date 2022-01-01] [--end-date 2026-07-07]
+    按月分块处理, 控制内存。结果写入 sandbox/experiments/cross_mp_top20.parquet。
+    """
+    from sandbox.experiments.cross_mp_species import replay_cross_mp, OUTPUT_PATH
+
+    start_date = getattr(args, 'start_date', None) or "2022-01-01"
+    end_date = getattr(args, 'end_date', None) or "2026-07-07"
+
+    print(f"\n{'='*60}")
+    print(f" 实验 跨周期物种 (Cross-Period, 日线+60min 协同) Replay")
+    print(f"  区间: {start_date} ~ {end_date}")
+    print(f"{'='*60}")
+
+    result = replay_cross_mp(start_date, end_date)
+
+    if result.is_empty():
+        print("\n  ✗ 无 replay 数据生成")
+        return False
+
+    # 主导物种分布
+    print(f"\n  主导物种分布 (全期):")
+    sp_dist = result.group_by("species_id").agg(
+        pl.len().alias("n"),
+        pl.col("score").mean().alias("avg_score"),
+        pl.col("is_new").mean().alias("new_rate"),
+    ).sort("n", descending=True)
+    print(sp_dist)
+
+    # 最新交易日 top20
+    latest_date = result["date"].max()
+    print(f"\n  最新交易日 ({latest_date}) Top20:")
+    latest = result.filter(pl.col("date") == latest_date).head(20)
+    print(f"  {'rank':>4} {'symbol':>10} {'name':<12} {'score':>10} {'species_id':<25} {'new':>5} {'consec':>7} {'total':>7}")
+    print(f"  {'-'*4} {'-'*10} {'-'*12} {'-'*10} {'-'*25} {'-'*5} {'-'*7} {'-'*7}")
+    for r in latest.iter_rows(named=True):
+        is_new_tag = "✓" if r.get("is_new", False) else " "
+        print(f"  {r['rank']:>4} {r['symbol']:>10} {r.get('name',''):<12} "
+              f"{r['score']:>10.4f} {r['species_id']:<25} {is_new_tag:>5} "
+              f"{r.get('consecutive_days',1):>7} {r.get('total_days',1):>7}")
+
+    print(f"\n  保存: {OUTPUT_PATH}")
+    print()
+    return True
+
+
+def _cmd_civilization_reversal_predict(args):
+    """实验 逆势物种 (Reversal) 单日预测
+
+    用法: th civilization reversal-predict [--date YYYY-MM-DD]
+    V6d: V5g 硬过滤 (V4-l + SMX生命线 + 大角度惩罚) + 强共振 OR 硬过滤 + 加权
+         (mdi_el OR rsi1_eh OR jzd_tdn 至少触发一个).
+    评分公式 -rp_60d + rp_5d - max(0, abs(smx_slope_5)-0.3)*3 + 1.5*mdi_el + 1.0*rsi1_eh + 0.8*jzd_tdn.
+    特性: 宁缺毋滥, 候选数随市场状态自然波动 (部分日期可能少于20只或无候选).
+    """
+    import polars as pl
+    from datetime import date as date_type
+    from sandbox.experiments.reversal_species import (
+        predict_reversal, add_listing_days,
+        OUTPUT_PATH as REVERSAL_OUTPUT_PATH,
+    )
+
+    date_str = getattr(args, 'date', None)
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df_d = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df_d["date"].unique().to_list()])
+            except Exception:
+                pass
+        if not trading_dates:
+            print("  ✗ 无 CS 数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+
+    print(f"\n{'='*60}")
+    print(f" 实验 逆势物种 (Reversal V6d) Predict — {date_display}")
+    print(f"{'='*60}")
+    print(f"  V6d: V5g (V4-l+SMX) + 强共振 OR 硬过滤 (mdi_el/rsi1_eh/jzd_tdn) + 加权")
+    print(f"  评分: -rp_60d + rp_5d - max(0,abs(s5)-0.3)*3 + 1.5*mdi_el + 1.0*rsi1_eh + 0.8*jzd_tdn")
+    print(f"  特性: 宁缺毋滥, 候选数随市场状态自然波动 (部分日期可能少于20只或无候选)")
+
+    scored = predict_reversal(date_key, n=20)
+    if scored is None:
+        print("  ✗ 预测失败 (无候选)")
+        return False
+
+    if REVERSAL_OUTPUT_PATH.exists():
+        try:
+            existing = pl.read_parquet(str(REVERSAL_OUTPUT_PATH))
+            existing = existing.filter(pl.col("date") != target_dt)
+            combined = pl.concat([existing, scored], how="diagonal_relaxed")
+        except Exception:
+            combined = scored
+    else:
+        combined = scored
+
+    combined = add_listing_days(combined)
+    combined = combined.sort(["date", "rank"])
+
+    cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+            "is_new", "consecutive_days", "total_days"]
+    extra_cols = [c for c in combined.columns if c not in cols]
+    combined = combined.select(cols + extra_cols)
+    PathGuard.ensure_dir(REVERSAL_OUTPUT_PATH.parent)
+    combined.write_parquet(str(REVERSAL_OUTPUT_PATH))
+
+    symbols = scored["symbol"].to_list()
+    names = scored["name"].to_list()
+    scores = scored["score"].to_list()
+    ranks = scored["rank"].to_list()
+
+    print(f"\n  预测结果 {len(symbols)} 只 (逆势物种):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8}")
+    for i in range(min(len(symbols), 20)):
+        print(f"  {ranks[i]:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f}")
+
+    print(f"\n  保存至: {REVERSAL_OUTPUT_PATH}")
+    print(f"  Web 实验页面切换至 逆势 即可查看 {date_display} 的 Top20")
+    print()
+    return True
+
+
+def _cmd_civilization_reversal_replay(args):
+    """实验 逆势物种 (Reversal) 全量 Replay
+
+    用法: th civilization reversal-replay [--start-date 2022-01-01] [--end-date 2026-07-17]
+    """
+    import polars as pl
+    from sandbox.experiments.reversal_species import (
+        replay_reversal, add_listing_days, save_top20,
+        OUTPUT_PATH as REVERSAL_OUTPUT_PATH,
+    )
+
+    start_date = getattr(args, 'start_date', None)
+    end_date = getattr(args, 'end_date', None)
+
+    print(f"\n{'='*60}")
+    print(f" 实验 逆势物种 (Reversal V6d) Replay")
+    print(f"{'='*60}")
+    print(f"  V6d: V5g (V4-l+SMX) + 强共振 OR 硬过滤 (mdi_el/rsi1_eh/jzd_tdn) + 加权")
+    print(f"  评分: -rp_60d + rp_5d - max(0,abs(s5)-0.3)*3 + 1.5*mdi_el + 1.0*rsi1_eh + 0.8*jzd_tdn")
+    print(f"  特性: 宁缺毋滥, 候选数随市场状态自然波动 (部分日期可能少于20只或无候选)")
+
+    result = replay_reversal(start_date, end_date)
+
+    if result.is_empty():
+        print("\n  ✗ 无 replay 数据生成")
+        return False
+
+    print(f"\n  计算上榜天数统计...")
+    result = add_listing_days(result)
+
+    cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+            "is_new", "consecutive_days", "total_days"]
+    extra_cols = [c for c in result.columns if c not in cols]
+    result = result.select(cols + extra_cols)
+    result = result.sort(["date", "rank"])
+
+    save_top20(result, REVERSAL_OUTPUT_PATH)
+
+    n_new = result.filter(pl.col("is_new")).height
+    avg_consec = result["consecutive_days"].mean()
+    print(f"\n  上榜天数统计:")
+    print(f"    首次上榜: {n_new}/{len(result)} ({n_new/len(result)*100:.1f}%)")
+    print(f"    平均连续上榜: {avg_consec:.1f} 天")
+
+    result = result.with_columns(pl.col("date").dt.year().alias("year"))
+    year_stats = (
+        result.group_by("year")
+        .agg([
+            pl.col("date").n_unique().alias("n_days"),
+            pl.len().alias("n_rows"),
+            pl.col("score").mean().alias("avg_score"),
+        ])
+        .sort("year")
+    )
+    print(f"\n  按年统计:")
+    print(year_stats)
+
+    print(f"\n  Web 实验页面切换至 逆势 即可查看全量 replay Top20")
+    print()
+    return True
+
+
+def _cmd_civilization_smart_gated_predict(args):
+    """实验 Smart-Gated 物种 V6 (Regime-Gated 物种融合) 单日预测
+
+    用法: th civilization smart-gated-predict [--date YYYY-MM-DD]
+    V6 = V1 + bear 严格化 (bear regime 只用 reversal 不补充).
+    根据当日 market regime (bull/sideways/bear/panic) 切换不同物种组合:
+      bull/sideways: primary=cross_mp, secondary=vtype/v2/reversal
+      bear:          primary=reversal, secondary=[] (严格, 0 picks > 劣质 picks)
+      panic:         primary=reversal, secondary=vtype/cross_mp
+    永久禁用: v8/v4/vanguard (全 regime 跑输 random).
+    """
+    import polars as pl
+    from datetime import date as date_type
+    from sandbox.experiments.smart_gated_species import (
+        predict_smart_gated, add_listing_days,
+        OUTPUT_PATH as SMART_GATED_OUTPUT_PATH,
+    )
+
+    date_str = getattr(args, 'date', None)
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df_d = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df_d["date"].unique().to_list()])
+            except Exception:
+                pass
+        if not trading_dates:
+            print("  ✗ 无 CS 数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+
+    print(f"\n{'='*60}")
+    print(f" 实验 Smart-Gated 物种 V6 Predict — {date_display}")
+    print(f"{'='*60}")
+    print(f"  V6 = V1 + bear 严格化 (bear regime 只用 reversal 不补充)")
+    print(f"  bull/sideways: primary=cross_mp, secondary=vtype/v2/reversal")
+    print(f"  bear:          primary=reversal, secondary=[] (严格, 0 picks > 劣质 picks)")
+    print(f"  panic:         primary=reversal, secondary=vtype/cross_mp")
+    print(f"  永久禁用: v8/v4/vanguard (全 regime 跑输 random)")
+
+    scored = predict_smart_gated(date_key, n=20)
+    if scored is None:
+        print("  ✗ 预测失败 (无候选, 可能 bear regime 且 reversal 无候选)")
+        return False
+
+    if SMART_GATED_OUTPUT_PATH.exists():
+        try:
+            existing = pl.read_parquet(str(SMART_GATED_OUTPUT_PATH))
+            existing = existing.filter(pl.col("date") != target_dt)
+            combined = pl.concat([existing, scored], how="diagonal_relaxed")
+        except Exception:
+            combined = scored
+    else:
+        combined = scored
+
+    combined = add_listing_days(combined)
+    combined = combined.sort(["date", "rank"])
+
+    cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+            "is_new", "consecutive_days", "total_days"]
+    extra_cols = [c for c in combined.columns if c not in cols]
+    combined = combined.select(cols + extra_cols)
+    PathGuard.ensure_dir(SMART_GATED_OUTPUT_PATH.parent)
+    combined.write_parquet(str(SMART_GATED_OUTPUT_PATH))
+
+    symbols = scored["symbol"].to_list()
+    names = scored["name"].to_list()
+    scores = scored["score"].to_list()
+    ranks = scored["rank"].to_list()
+    sources = scored["source"].to_list() if "source" in scored.columns else [""] * len(symbols)
+
+    print(f"\n  预测结果 {len(symbols)} 只 (Smart-Gated V6, source=实际子物种):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8} {'来源':<10}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8} {'─'*10}")
+    for i in range(min(len(symbols), 20)):
+        print(f"  {ranks[i]:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f} {sources[i]:<10}")
+
+    print(f"\n  保存至: {SMART_GATED_OUTPUT_PATH}")
+    print(f"  Web 实验页面切换至 智能门控 即可查看 {date_display} 的 Top20")
+    print()
+    return True
+
+
+def _cmd_civilization_smart_gated_replay(args):
+    """实验 Smart-Gated 物种 V6 (Regime-Gated 物种融合) 全量 Replay
+
+    用法: th civilization smart-gated-replay [--start-date 2022-01-01] [--end-date 2026-07-17]
+    """
+    import polars as pl
+    from sandbox.experiments.smart_gated_species import (
+        replay_smart_gated, add_listing_days, save_top20,
+        OUTPUT_PATH as SMART_GATED_OUTPUT_PATH,
+    )
+
+    start_date = getattr(args, 'start_date', None)
+    end_date = getattr(args, 'end_date', None)
+
+    print(f"\n{'='*60}")
+    print(f" 实验 Smart-Gated 物种 V6 (Regime-Gated 物种融合) Replay")
+    print(f"{'='*60}")
+    print(f"  V6 = V1 + bear 严格化 (bear regime 只用 reversal 不补充)")
+    print(f"  bull/sideways: primary=cross_mp, secondary=vtype/v2/reversal")
+    print(f"  bear:          primary=reversal, secondary=[] (严格, 0 picks > 劣质 picks)")
+    print(f"  panic:         primary=reversal, secondary=vtype/cross_mp")
+    print(f"  永久禁用: v8/v4/vanguard (全 regime 跑输 random)")
+
+    result = replay_smart_gated(start_date, end_date)
+
+    if result.is_empty():
+        print("\n  ✗ 无 replay 数据生成")
+        return False
+
+    print(f"\n  计算上榜天数统计...")
+    result = add_listing_days(result)
+
+    cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+            "is_new", "consecutive_days", "total_days"]
+    extra_cols = [c for c in result.columns if c not in cols]
+    result = result.select(cols + extra_cols)
+    result = result.sort(["date", "rank"])
+
+    save_top20(result, SMART_GATED_OUTPUT_PATH)
+
+    n_new = result.filter(pl.col("is_new")).height
+    avg_consec = result["consecutive_days"].mean()
+    print(f"\n  上榜天数统计:")
+    print(f"    首次上榜: {n_new}/{len(result)} ({n_new/len(result)*100:.1f}%)")
+    print(f"    平均连续上榜: {avg_consec:.1f} 天")
+
+    # 来源物种分布
+    print(f"\n  来源物种分布:")
+    sp_dist = (
+        result.group_by("source")
+        .agg([
+            pl.len().alias("n"),
+            (pl.len() / result.height * 100).round(2).alias("pct"),
+        ])
+        .sort("n", descending=True)
+    )
+    print(sp_dist)
+
+    result = result.with_columns(pl.col("date").dt.year().alias("year"))
+    year_stats = (
+        result.group_by("year")
+        .agg([
+            pl.col("date").n_unique().alias("n_days"),
+            pl.len().alias("n_rows"),
+            pl.col("score").mean().alias("avg_score"),
+        ])
+        .sort("year")
+    )
+    print(f"\n  按年统计:")
+    print(year_stats)
+
+    print(f"\n  Web 实验页面切换至 智能门控 即可查看全量 replay Top20")
+    print()
+    return True
+
+
+def _cmd_civilization_vtype_predict(args):
+    """实验 V型反转物种 V3 (V-type Reversal V3) 单日预测
+
+    用法: th civilization vtype-predict [--date YYYY-MM-DD]
+    V3 (2026-07-22): V2 + 回撤深度过滤 + 负信号减分, 基于47/48/49号真假反弹差异研究.
+    基础过滤: pre_ret_5d <= -5% (回撤) AND daily_ret > 3% (反弹启动)
+    回撤深度过滤: pre_ret_20d <= -10% (排除前期涨势中短期回调的假反弹)
+    负信号减分: V2_score - 0.5 * neg_penalty (6个假反弹偏向状态)
+    验证 (49号): V3 mean=4.37% vs V2 2.09% (Δ+2.28%), IC=0.2801.
+    """
+    import polars as pl
+    from datetime import date as date_type
+    from sandbox.experiments.vtype_species import (
+        predict_vtype, add_listing_days, save_top20,
+        OUTPUT_PATH as VTYPE_OUTPUT_PATH,
+    )
+
+    date_str = getattr(args, 'date', None)
+
+    if date_str is None:
+        cs_base = PathGuard.get_cs_path("daily")
+        trading_dates = []
+        for f in sorted(cs_base.glob("**/data.parquet")):
+            try:
+                df_d = pl.read_parquet(str(f), columns=["date"])
+                trading_dates.extend([str(d) for d in df_d["date"].unique().to_list()])
+            except Exception:
+                pass
+        if not trading_dates:
+            print("  ✗ 无 CS 数据")
+            return False
+        date_str = sorted(set(trading_dates))[-1]
+
+    date_key = date_str.replace("-", "")
+    date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+
+    print(f"\n{'='*60}")
+    print(f" 实验 V型反转物种 V3 (V-type Reversal V3) Predict — {date_display}")
+    print(f"{'='*60}")
+    print(f"  V3: V2 + 回撤深度过滤 + 负信号减分 (真假反弹差异研究)")
+    print(f"  基础过滤: pre_ret_5d <= -5% AND daily_ret > 3%")
+    print(f"  回撤深度: pre_ret_20d <= -10% (排除前期涨势回调的假反弹)")
+    print(f"  负信号减分: V2_score - 0.5 * neg_penalty (6个假反弹偏向状态)")
+    print(f"  评分: V2事件IC加权 - 0.5*负信号, 取每日 top20")
+
+    scored = predict_vtype(date_key, n=20)
+    if scored is None:
+        print("  ✗ 预测失败 (无候选)")
+        return False
+
+    # 合并到已有 parquet (替换当日)
+    if VTYPE_OUTPUT_PATH.exists():
+        try:
+            existing = pl.read_parquet(str(VTYPE_OUTPUT_PATH))
+            existing = existing.filter(pl.col("date") != target_dt)
+            combined = pl.concat([existing, scored], how="diagonal_relaxed")
+        except Exception:
+            combined = scored
+    else:
+        combined = scored
+
+    combined = add_listing_days(combined)
+    combined = combined.sort(["date", "rank"])
+
+    cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+            "is_new", "consecutive_days", "total_days"]
+    extra_cols = [c for c in combined.columns if c not in cols]
+    combined = combined.select(cols + extra_cols)
+    PathGuard.ensure_dir(VTYPE_OUTPUT_PATH.parent)
+    combined.write_parquet(str(VTYPE_OUTPUT_PATH))
+
+    # 打印 top20
+    symbols = scored["symbol"].to_list()
+    names = scored["name"].to_list()
+    scores = scored["score"].to_list()
+    ranks = scored["rank"].to_list()
+
+    print(f"\n  预测结果 {len(symbols)} 只 (V型反转物种):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8}")
+    for i in range(min(len(symbols), 20)):
+        print(f"  {ranks[i]:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f}")
+
+    print(f"\n  保存至: {VTYPE_OUTPUT_PATH}")
+    print(f"  Web 实验页面切换至 V型反转 即可查看 {date_display} 的 Top20")
+    print()
+    return True
+
+
+def _cmd_civilization_vtype_replay(args):
+    """实验 V型反转物种 V3 (V-type Reversal V3) 全量 Replay
+
+    用法: th civilization vtype-replay [--start-date 2022-01-01] [--end-date 2026-07-17]
+    V3 (2026-07-22): V2 + 回撤深度过滤 + 负信号减分, 基于47/48/49号真假反弹差异研究.
+    基础过滤 + 回撤深度过滤(pre_ret_20d<=-10%) + 6个负信号减分.
+    对 2022-2026 所有交易日按月分块进行 replay, 输出每日 top20。
+    """
+    import polars as pl
+    from sandbox.experiments.vtype_species import (
+        replay_vtype, add_listing_days, save_top20,
+        OUTPUT_PATH as VTYPE_OUTPUT_PATH,
+    )
+
+    start_date = getattr(args, 'start_date', None)
+    end_date = getattr(args, 'end_date', None)
+
+    print(f"\n{'='*60}")
+    print(f" 实验 V型反转物种 V3 (V-type Reversal V3) Replay")
+    print(f"{'='*60}")
+    print(f"  V3: V2 + 回撤深度过滤 + 负信号减分 (真假反弹差异研究)")
+    print(f"  基础过滤: pre_ret_5d <= -5% AND daily_ret > 3%")
+    print(f"  回撤深度: pre_ret_20d <= -10% (排除前期涨势回调的假反弹)")
+    print(f"  负信号减分: V2_score - 0.5 * neg_penalty (6个假反弹偏向状态)")
+    print(f"  评分: V2事件IC加权 - 0.5*负信号, 每日 top20")
+
+    result = replay_vtype(start_date, end_date)
+
+    if result.is_empty():
+        print("\n  ✗ 无 replay 数据生成")
+        return False
+
+    # 添加上榜天数
+    print(f"\n  计算上榜天数统计...")
+    result = add_listing_days(result)
+
+    cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+            "is_new", "consecutive_days", "total_days"]
+    extra_cols = [c for c in result.columns if c not in cols]
+    result = result.select(cols + extra_cols)
+    result = result.sort(["date", "rank"])
+
+    save_top20(result, VTYPE_OUTPUT_PATH)
+
+    # 统计
+    n_new = result.filter(pl.col("is_new")).height
+    avg_consec = result["consecutive_days"].mean()
+    avg_total = result["total_days"].mean()
+    print(f"\n  上榜天数统计:")
+    print(f"    首次上榜: {n_new}/{len(result)} ({n_new/len(result)*100:.1f}%)")
+    print(f"    平均连续上榜: {avg_consec:.1f} 天")
+    print(f"    平均总上榜: {avg_total:.1f} 天")
+
+    # 按年统计
+    print(f"\n  按年统计:")
+    result = result.with_columns(pl.col("date").dt.year().alias("year"))
+    year_stats = (
+        result.group_by("year")
+        .agg([
+            pl.col("date").n_unique().alias("n_days"),
+            pl.len().alias("n_rows"),
+            pl.col("score").mean().alias("avg_score"),
+            pl.col("is_new").sum().alias("n_new"),
+        ])
+        .sort("year")
+    )
+    print(year_stats)
+
+    print(f"\n  Web 实验页面切换至 V型反转 即可查看全量 replay Top20")
     print()
     return True
 
@@ -3001,6 +5654,50 @@ def cmd_civilization(args):
         return _cmd_civilization_v2_replay(args)
     elif action == "v2-drift":
         return _cmd_civilization_v2_drift()
+    elif action == "v21-predict":
+        return _cmd_civilization_v21_predict(args)
+    elif action == "v21-replay":
+        return _cmd_civilization_v21_replay(args)
+    elif action == "v4-predict":
+        return _cmd_civilization_v4_predict(args)
+    elif action == "v4-replay":
+        return _cmd_civilization_v4_replay(args)
+    elif action == "v8-predict":
+        return _cmd_civilization_v8_predict(args)
+    elif action == "v8-replay":
+        return _cmd_civilization_v8_replay(args)
+    elif action == "vanguard-predict":
+        return _cmd_civilization_vanguard_predict(args)
+    elif action == "vanguard-replay":
+        return _cmd_civilization_vanguard_replay(args)
+    elif action == "range-v11-predict":
+        return _cmd_civilization_range_v11_predict(args)
+    elif action == "range-v11-replay":
+        return _cmd_civilization_range_v11_replay(args)
+    elif action == "acos21-mp-predict":
+        return _cmd_civilization_acos21_mp_predict(args)
+    elif action == "acos21-mp-replay":
+        return _cmd_civilization_acos21_mp_replay(args)
+    elif action == "acos21-mp-wf-predict":
+        return _cmd_civilization_acos21_mp_wf_predict(args)
+    elif action == "acos21-mp-wf-replay":
+        return _cmd_civilization_acos21_mp_wf_replay(args)
+    elif action == "cross-mp-predict":
+        return _cmd_civilization_cross_mp_predict(args)
+    elif action == "cross-mp-replay":
+        return _cmd_civilization_cross_mp_replay(args)
+    elif action == "vtype-predict":
+        return _cmd_civilization_vtype_predict(args)
+    elif action == "vtype-replay":
+        return _cmd_civilization_vtype_replay(args)
+    elif action == "reversal-predict":
+        return _cmd_civilization_reversal_predict(args)
+    elif action == "reversal-replay":
+        return _cmd_civilization_reversal_replay(args)
+    elif action == "smart-gated-predict":
+        return _cmd_civilization_smart_gated_predict(args)
+    elif action == "smart-gated-replay":
+        return _cmd_civilization_smart_gated_replay(args)
     else:
         print("  用法: th civilization top20 [--date YYYY-MM-DD] [--n 20]")
         print("        th civilization snapshot [--date YYYY-MM-DD]")
@@ -3023,7 +5720,7 @@ def cmd_civilization(args):
         print("        th civilization acos-meta [--generations 15]")
         print("        th civilization acos-top20 [--date YYYY-MM-DD] [--n 20]")
         print("        th civilization acos-status")
-        print("  ACOS 2.1 V2 (推荐):")
+        print("  ACOS 2.1 V2:")
         print("        th civilization v2-event build/stats")
         print("        th civilization v2-critical build/stats")
         print("        th civilization v2-propagation build/stats")
@@ -3038,10 +5735,43 @@ def cmd_civilization(args):
         print("        th civilization v2-evolve")
         print("        th civilization v2-status")
         print("        th civilization v2-genesis")
-        print("        th civilization v2-predict [--date YYYY-MM-DD] [--n 20]")
         print("        th civilization v2-runtime [--date YYYY-MM-DD]")
-        print("        th civilization v2-replay [--n-days 40] [--start-date 2026-01-05] [--end-date 2026-06-10]")
         print("        th civilization v2-drift")
+        print("  ACOS v2 (Hunter因子排名):")
+        print("        th civilization v2-predict [--date YYYY-MM-DD] [--n 20]")
+        print("        th civilization v2-replay [--n-days 40] [--start-date 2026-01-05] [--end-date 2026-06-10]")
+        print("  ACOS 2.1 (多物种动态分配):")
+        print("        th civilization v21-predict [--date YYYY-MM-DD] [--n 20]")
+        print("        th civilization v21-replay [--n-days 40] [--start-date 2026-01-05] [--end-date 2026-06-10]")
+        print("  实验 V4/V8 (事件驱动猎手因子):")
+        print("        th civilization v4-predict [--date YYYY-MM-DD]")
+        print("        th civilization v4-replay [--start-date 2022-01-04] [--end-date 2026-06-18]")
+        print("        th civilization v8-predict [--date YYYY-MM-DD]")
+        print("        th civilization v8-replay [--start-date 2022-01-04] [--end-date 2026-06-18]")
+        print("  实验 Vanguard (先锋排名动量, 提前预测):")
+        print("        th civilization vanguard-predict [--date YYYY-MM-DD]")
+        print("        th civilization vanguard-replay [--start-date 2026-01-05] [--end-date 2026-06-26]")
+        print("  实验 Range V1.1 (震荡物种, 118事件 K=70):")
+        print("        th civilization range-v11-predict [--date YYYY-MM-DD]")
+        print("        th civilization range-v11-replay [--start-date 2022-01-01] [--end-date 2026-07-02]")
+        print("  实验 ACOS 2.1-MP (多周期增强):")
+        print("        th civilization acos21-mp-predict [--date YYYY-MM-DD] [--n 20]")
+        print("        th civilization acos21-mp-replay [--start-date 2025-01-01] [--end-date 2026-07-03]")
+        print("  实验 ACOS 2.1-MP Walkforward (v2 4项改进, 消除前瞻偏差):")
+        print("        th civilization acos21-mp-wf-predict [--date YYYY-MM-DD] [--n 20]")
+        print("        th civilization acos21-mp-wf-replay [--start-date 2025-01-01] [--end-date 2026-07-03]")
+        print("  实验 跨周期物种 (Cross-Period, 日线+60min 协同, 4 动量/突破物种, V2 多均线趋势检测):")
+        print("        th civilization cross-mp-predict [--date YYYY-MM-DD] [--n 20]")
+        print("        th civilization cross-mp-replay [--start-date 2022-01-01] [--end-date 2026-07-07]")
+        print("  实验 V型反转物种 V3 (V-type Reversal V3, V2+回撤深度+负信号减分, 真假反弹差异):")
+        print("        th civilization vtype-predict [--date YYYY-MM-DD]")
+        print("        th civilization vtype-replay [--start-date 2022-01-01] [--end-date 2026-07-13]")
+        print("  实验 逆势物种 (Reversal V6d, V5g+SMX+33因子强共振OR硬过滤+加权, 宁缺毋滥, 长期可用):")
+        print("        th civilization reversal-predict [--date YYYY-MM-DD]")
+        print("        th civilization reversal-replay [--start-date 2022-01-01] [--end-date 2026-07-17]")
+        print("  实验 Smart-Gated 物种 V6 (Regime-Gated 物种融合, bear regime 严格只用 reversal):")
+        print("        th civilization smart-gated-predict [--date YYYY-MM-DD]")
+        print("        th civilization smart-gated-replay [--start-date 2022-01-01] [--end-date 2026-07-17]")
         return True
 
 
@@ -4318,19 +7048,108 @@ def main():
     civ_sub.add_parser("v2-status", help="ACOS 2.1-6: 查看文明整体状态")
     civ_sub.add_parser("v2-genesis", help="ACOS 2.1-6: 创世纪（首次初始化整个文明）")
 
-    civ_v2_predict = civ_sub.add_parser("v2-predict", help="ACOS 2.1-7: 文明预测Top20")
+    civ_v2_predict = civ_sub.add_parser("v2-predict", help="ACOS v2: Hunter因子排名预测Top20")
     civ_v2_predict.add_argument("--date", help="目标日期 (默认最新)")
     civ_v2_predict.add_argument("--n", type=int, default=20, help="TopN (默认20)")
 
     civ_v2_runtime = civ_sub.add_parser("v2-runtime", help="ACOS 2.1-7: 文明运行时每日流程")
     civ_v2_runtime.add_argument("--date", help="目标日期 (默认今天)")
 
-    civ_v2_replay = civ_sub.add_parser("v2-replay", help="ACOS 2.1-7: Bootstrap Replay")
+    civ_v2_replay = civ_sub.add_parser("v2-replay", help="ACOS v2: Hunter因子排名Replay")
     civ_v2_replay.add_argument("--n-days", type=int, default=40, help="重演天数 (默认40)")
     civ_v2_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 指定后忽略n-days)")
     civ_v2_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
 
     civ_sub.add_parser("v2-drift", help="ACOS 2.1-7: Reality Drift Monitor")
+
+    civ_v21_predict = civ_sub.add_parser("v21-predict", help="ACOS 2.1: 多物种动态分配预测Top20")
+    civ_v21_predict.add_argument("--date", help="目标日期 (默认最新)")
+    civ_v21_predict.add_argument("--n", type=int, default=20, help="TopN (默认20)")
+
+    civ_v21_replay = civ_sub.add_parser("v21-replay", help="ACOS 2.1: 多物种动态分配Replay")
+    civ_v21_replay.add_argument("--n-days", type=int, default=40, help="重演天数 (默认40)")
+    civ_v21_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 指定后忽略n-days)")
+    civ_v21_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    # --- 实验 V4/V8 ---
+    civ_v4_predict = civ_sub.add_parser("v4-predict", help="实验V4: 事件硬过滤+Hunter排名预测")
+    civ_v4_predict.add_argument("--date", help="目标日期 (默认最新)")
+
+    civ_v4_replay = civ_sub.add_parser("v4-replay", help="实验V4: 事件硬过滤+Hunter排名Replay")
+    civ_v4_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD)")
+    civ_v4_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    civ_v8_predict = civ_sub.add_parser("v8-predict", help="实验V8: 突破前夜特征预测")
+    civ_v8_predict.add_argument("--date", help="目标日期 (默认最新)")
+
+    civ_v8_replay = civ_sub.add_parser("v8-replay", help="实验V8: 突破前夜特征Replay")
+    civ_v8_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD)")
+    civ_v8_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    # --- 实验 Vanguard 先锋物种 ---
+    civ_vanguard_predict = civ_sub.add_parser("vanguard-predict", help="实验Vanguard: 先锋突破前夜单日预测")
+    civ_vanguard_predict.add_argument("--date", type=str, default=None, help="目标日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    civ_vanguard_replay = civ_sub.add_parser("vanguard-replay", help="实验Vanguard: 先锋突破前夜Replay")
+    civ_vanguard_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD)")
+    civ_vanguard_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    civ_range_v11_predict = civ_sub.add_parser("range-v11-predict", help="实验Range V1.1: 震荡物种单日预测")
+    civ_range_v11_predict.add_argument("--date", type=str, default=None, help="目标日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    civ_range_v11_replay = civ_sub.add_parser("range-v11-replay", help="实验Range V1.1: 震荡物种全量Replay (2022-2026所有交易日)")
+    civ_range_v11_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2022-01-01)")
+    civ_range_v11_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    # --- 实验 ACOS 2.1-MP 多周期增强 ---
+    civ_acos21_mp_predict = civ_sub.add_parser("acos21-mp-predict", help="实验ACOS 2.1-MP: 多周期增强版单日预测")
+    civ_acos21_mp_predict.add_argument("--date", type=str, default=None, help="目标日期 (YYYY-MM-DD, 默认最新交易日)")
+    civ_acos21_mp_predict.add_argument("--n", type=int, default=20, help="TopN (默认20)")
+
+    civ_acos21_mp_replay = civ_sub.add_parser("acos21-mp-replay", help="实验ACOS 2.1-MP: 多周期增强版全量Replay")
+    civ_acos21_mp_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2025-01-01)")
+    civ_acos21_mp_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认2026-07-03)")
+
+    civ_acos21_mp_wf_predict = civ_sub.add_parser("acos21-mp-wf-predict", help="实验ACOS 2.1-MP Walkforward (v2 4项改进) 单日预测")
+    civ_acos21_mp_wf_predict.add_argument("--date", type=str, default=None, help="预测日期 (YYYY-MM-DD, 默认最新CS日期)")
+    civ_acos21_mp_wf_predict.add_argument("--n", type=int, default=20, help="TopN (默认20)")
+
+    civ_acos21_mp_wf_replay = civ_sub.add_parser("acos21-mp-wf-replay", help="实验ACOS 2.1-MP Walkforward (v2 4项改进) 全量Replay")
+    civ_acos21_mp_wf_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2025-01-01)")
+    civ_acos21_mp_wf_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认2026-07-03)")
+
+    # --- 实验 跨周期物种 (Cross-Period Species, 日线+60min 协同, V2 多均线趋势检测) ---
+    civ_cross_mp_predict = civ_sub.add_parser("cross-mp-predict", help="实验跨周期物种: 日线+60min协同 单日预测 (V2 多均线趋势检测)")
+    civ_cross_mp_predict.add_argument("--date", type=str, default=None, help="目标日期 (YYYY-MM-DD, 默认最新交易日)")
+    civ_cross_mp_predict.add_argument("--n", type=int, default=20, help="TopN (默认20)")
+
+    civ_cross_mp_replay = civ_sub.add_parser("cross-mp-replay", help="实验跨周期物种: 日线+60min协同 全量Replay (V2 多均线趋势检测)")
+    civ_cross_mp_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2022-01-01)")
+    civ_cross_mp_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认2026-07-07)")
+
+    # --- 实验 V型反转物种 V3 (V-type Reversal V3, V2+回撤深度过滤+负信号减分) ---
+    civ_vtype_predict = civ_sub.add_parser("vtype-predict", help="实验V型反转物种V3: V2+回撤深度+负信号减分 单日预测")
+    civ_vtype_predict.add_argument("--date", type=str, default=None, help="目标日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    civ_vtype_replay = civ_sub.add_parser("vtype-replay", help="实验V型反转物种V3: V2+回撤深度+负信号减分 全量Replay (2022-2026)")
+    civ_vtype_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2022-01-01)")
+    civ_vtype_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    # --- 实验 逆势物种 (Reversal Species V6d, V5g+SMX+33因子强共振OR硬过滤+加权) ---
+    civ_rev_predict = civ_sub.add_parser("reversal-predict", help="实验逆势物种V6d: V5g+SMX+33因子强共振OR硬过滤+加权 单日预测")
+    civ_rev_predict.add_argument("--date", type=str, default=None, help="目标日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    civ_rev_replay = civ_sub.add_parser("reversal-replay", help="实验逆势物种V6d: V5g+SMX+33因子强共振OR硬过滤+加权 全量Replay")
+    civ_rev_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2022-01-01)")
+    civ_rev_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    # --- 实验 Smart-Gated 物种 V6 (Regime-Gated 物种融合, bear regime 严格只用 reversal) ---
+    civ_sg_predict = civ_sub.add_parser("smart-gated-predict", help="实验Smart-Gated V6: Regime-Gated物种融合 单日预测")
+    civ_sg_predict.add_argument("--date", type=str, default=None, help="目标日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    civ_sg_replay = civ_sub.add_parser("smart-gated-replay", help="实验Smart-Gated V6: Regime-Gated物种融合 全量Replay")
+    civ_sg_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2022-01-01)")
+    civ_sg_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
 
     # --- Universe ---
     universe_parser = subparsers.add_parser("universe", help="Universe管理")

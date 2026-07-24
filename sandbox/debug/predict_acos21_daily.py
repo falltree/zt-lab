@@ -1,26 +1,27 @@
-"""ACOS 2.1 单日预测脚本 — 为指定日期生成top20选股
+"""ACOS 2.1 单日预测脚本 — 多物种动态分配
 
 用法: python3 sandbox/debug/predict_acos21_daily.py [YYYYMMDD]
-默认: 20260615
+默认: 最新交易日
 
-流程:
-1. 加载species_registry (事件IC映射)
-2. 加载CS数据 (近2个月，用于事件计算和regime识别)
-3. 实时计算事件宽表 (TRAJ + L1L2 + L3)
-4. 识别当日regime
-5. 选择适配物种 → Blended IC → alpha_score → top20
-6. 计算上榜天数
-7. 保存到 storage/predictions/acos21/YYYYMMDD/top20.parquet
+物种设计（基于物种轨迹实验室验证）：
+1. SP_HUNTER (猎手因子): 因子加权排名，偏好强势突破
+2. SP_BREAKOUT (突破先锋): 事件驱动，偏好突破启动
+3. SP_REVERSAL (反转猎手): 事件驱动，偏好超卖反弹
+4. SP_CITIZEN (量价公民): 因子+事件混合，量价共振
+
+市场轨迹分配：
+- strong: Hunter 50%, Breakout 25%, Citizen 15%, Reversal 10%
+- neutral: Hunter 45%, Citizen 20%, Breakout 15%, Reversal 20%
+- weak: Hunter 30%, Reversal 30%, Citizen 25%, Breakout 15%
+
+每只股票的主导物种 = 对其融合得分贡献最大的物种
 """
 import sys
-import os
-import json
 import gc
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
-# 项目根目录
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -33,244 +34,125 @@ from core.logger import Logger
 logger = Logger.get_logger("predict_acos21_daily", "trainhub")
 
 # ============================================================
+# 物种定义
+# ============================================================
+
+HUNTER_WEIGHTS = {
+    "ub": 1.5, "bb": 1.5, "band_width": 1.0,
+    "dif": 1.3, "macd": 1.5, "rsi1": 1.2,
+    "k": 1.3, "j": 1.5, "cci": 1.3, "adx": 1.2,
+}
+
+BREAKOUT_EVENTS = {
+    "bb_brk_0.5_up": 3.0, "bb_brk_0.8_up": 4.0,
+    "rsi1_brk_70_up": 2.5, "k_brk_80_up": 2.5,
+    "cci_brk_100_up": 2.5, "macd_brk_0_up": 2.0,
+    "mavol5_x_mavol35_golden": 2.5, "vol_x_mavol5_golden": 2.0,
+    "band_width_EXPANDING": 2.0, "band_width_SQUEEZE_to_EXPANDING": 3.0,
+    "bb_ABOVE": 1.5, "pdi_TRENDING": 1.5,
+    "dif_POSITIVE": 1.5, "macd_POSITIVE": 1.5,
+}
+
+REVERSAL_EVENTS = {
+    "rsi1_brk_20_up": 2.5, "rsi1_brk_30_up": 2.0,
+    "rsi2_brk_20_up": 2.0, "k_brk_20_up": 2.0,
+    "cci_brk_-100_up": 2.5, "cci_brk_0_up": 1.5,
+    "bb_BELOW": 1.5, "dif_NEGATIVE": 1.0, "dea_NEGATIVE": 1.0,
+    "bb_BELOW_to_NEUTRAL": 2.0, "dif_NEGATIVE_to_NEUTRAL": 1.5,
+    "macd_NEGATIVE_to_NEUTRAL": 1.5,
+    "cci_OVERSOLD_to_NEUTRAL": 2.0, "d_OVERSOLD_to_NEUTRAL": 1.5,
+    "mavol5_RISING": 1.0, "vol_x_mavol5_golden": 1.5,
+}
+
+CITIZEN_WEIGHTS = {
+    "vol": 1.5, "mavol5": 1.4, "mavol35": 1.2,
+    "dif": 1.2, "macd": 1.2, "rsi1": 1.0, "k": 1.1, "cci": 1.0,
+    "qd": 1.5, "sd": 1.3, "zd": 1.3,
+}
+
+MARKET_SPECIES_WEIGHTS = {
+    "strong":   {"SP_HUNTER": 0.50, "SP_BREAKOUT": 0.25, "SP_CITIZEN": 0.15, "SP_REVERSAL": 0.10},
+    "neutral":  {"SP_HUNTER": 0.45, "SP_CITIZEN": 0.20, "SP_BREAKOUT": 0.15, "SP_REVERSAL": 0.20},
+    "weak":     {"SP_HUNTER": 0.30, "SP_REVERSAL": 0.30, "SP_CITIZEN": 0.25, "SP_BREAKOUT": 0.15},
+}
+
+SPECIES_NAMES = {
+    "SP_HUNTER": "猎手因子",
+    "SP_BREAKOUT": "突破先锋",
+    "SP_REVERSAL": "反转猎手",
+    "SP_CITIZEN": "量价公民",
+}
+
+# ============================================================
 # 配置
 # ============================================================
 PRED_DIR = Path(PROJECT_ROOT) / "storage" / "predictions"
 ACOS21_DIR = PRED_DIR / "acos21"
-SPECIES_REGISTRY_PATH = ACOS21_DIR / "species_registry.parquet"
-TARGET_DATE = sys.argv[1] if len(sys.argv) > 1 else "20260615"
-
-# 解析目标日期
+TARGET_DATE = sys.argv[1] if len(sys.argv) > 1 else None
+if TARGET_DATE is None:
+    # 默认最新交易日
+    TARGET_DATE = date.today().strftime("%Y%m%d")
 TARGET_DT = date(int(TARGET_DATE[:4]), int(TARGET_DATE[4:6]), int(TARGET_DATE[6:8]))
 TARGET_STR = f"{TARGET_DT.year}-{TARGET_DT.month:02d}-{TARGET_DT.day:02d}"
 
 
-def load_species_registry():
-    """加载物种注册表"""
-    if not SPECIES_REGISTRY_PATH.exists():
-        logger.error(f"Species registry not found: {SPECIES_REGISTRY_PATH}")
-        return pl.DataFrame()
-    df = pl.read_parquet(str(SPECIES_REGISTRY_PATH))
-    logger.info(f"Loaded {df.height} species from registry")
-    return df
-
-
 def load_cs_data():
-    """加载CS数据 (近2个月 + 前一年同月，确保有足够历史)"""
+    """加载CS数据"""
     cs_base = PathGuard.get_cs_path("daily")
     cs_files = sorted(cs_base.glob("**/data.parquet"))
-
-    # 需要的数据范围: 目标日期前2个月
     start_date = TARGET_DT - timedelta(days=90)
-    target_year = TARGET_DT.year
-    target_month = TARGET_DT.month
-
-    # 加载相关月份的CS数据
     dfs = []
     for f in cs_files:
         parts = f.parts
         year_val = month_val = None
         for p in parts:
-            if p.startswith("year="):
-                year_val = int(p.split("=")[1])
-            if p.startswith("month="):
-                month_val = int(p.split("=")[1])
+            if p.startswith("year="): year_val = int(p.split("=")[1])
+            if p.startswith("month="): month_val = int(p.split("=")[1])
         if year_val is None or month_val is None:
             continue
-        # 加载目标日期前3个月到目标月的数据
         file_date = date(year_val, month_val, 1)
         if file_date >= date(start_date.year, start_date.month, 1):
             try:
-                df = pl.read_parquet(str(f))
-                dfs.append(df)
+                dfs.append(pl.read_parquet(str(f)))
             except Exception as e:
                 logger.warning(f"Failed to read {f}: {e}")
-
     if not dfs:
-        logger.error("No CS data found")
         return pl.DataFrame()
-
     cs_df = pl.concat(dfs, how="diagonal_relaxed")
     del dfs; gc.collect()
-
-    # 过滤到需要的日期范围
-    cs_df = cs_df.filter(pl.col("date") >= start_date)
-    cs_df = cs_df.filter(pl.col("date") <= TARGET_DT)
-
-    logger.info(f"CS data: {cs_df.height:,} rows, {cs_df['date'].n_unique()} dates")
+    cs_df = cs_df.filter((pl.col("date") >= start_date) & (pl.col("date") <= TARGET_DT))
+    logger.info(f"CS data: {cs_df.height:,} rows")
     return cs_df
 
 
 def load_raw_close():
-    """加载raw close数据"""
+    """加载raw close"""
     raw_base = PathGuard.get_raw_path("daily")
     raw_files = sorted(raw_base.glob("**/data.parquet"))
-
     start_date = TARGET_DT - timedelta(days=90)
     dfs = []
     for f in raw_files:
         parts = f.parts
         year_val = month_val = None
         for p in parts:
-            if p.startswith("year="):
-                year_val = int(p.split("=")[1])
-            if p.startswith("month="):
-                month_val = int(p.split("=")[1])
+            if p.startswith("year="): year_val = int(p.split("=")[1])
+            if p.startswith("month="): month_val = int(p.split("=")[1])
         if year_val is None or month_val is None:
             continue
         file_date = date(year_val, month_val, 1)
         if file_date >= date(start_date.year, start_date.month, 1):
             try:
-                df = pl.read_parquet(str(f), columns=["symbol", "date", "close"])
-                dfs.append(df)
+                dfs.append(pl.read_parquet(str(f), columns=["symbol", "date", "close"]))
             except Exception as e:
                 logger.warning(f"Failed to read {f}: {e}")
-
     if not dfs:
         return pl.DataFrame()
-
     close_df = pl.concat(dfs, how="diagonal_relaxed")
-    close_df = close_df.filter(pl.col("date") >= start_date)
-    close_df = close_df.filter(pl.col("date") <= TARGET_DT)
+    close_df = close_df.filter((pl.col("date") >= start_date) & (pl.col("date") <= TARGET_DT))
     return close_df
 
 
-def compute_events(cs_df, individual_events):
-    """计算事件宽表 (与species_replay.py中的_compute_events_for_replay一致)"""
-    need_traj = any(e.startswith("trj_") for e in individual_events)
-    need_enhanced = any(not e.startswith("trj_") and not e.startswith("L3_") for e in individual_events)
-    need_critical = any(e.startswith("L3_") for e in individual_events)
-
-    wide_frags = []
-
-    if need_traj:
-        logger.info("Computing trajectory features...")
-        try:
-            from trainer.feature.trajectory_lab.trajectory_engine import TrajectoryEngine
-            traj = TrajectoryEngine.compute(cs_df)
-
-            # 离散化 HI/LO
-            for ev in list(individual_events):
-                if ev.endswith("_HI") or ev.endswith("_LO"):
-                    orig = ev.replace("_HI", "").replace("_LO", "")
-                    if orig in traj.columns and ev not in traj.columns:
-                        q75 = traj.select(pl.col(orig).quantile(0.75)).item()
-                        q25 = traj.select(pl.col(orig).quantile(0.25)).item()
-                        if q75 is not None and q25 is not None and q75 != q25:
-                            if ev.endswith("_HI"):
-                                traj = traj.with_columns(
-                                    pl.when(pl.col(orig) > q75).then(1.0).otherwise(0.0)
-                                    .cast(pl.Float32).alias(ev))
-                            else:
-                                traj = traj.with_columns(
-                                    pl.when(pl.col(orig) < q25).then(1.0).otherwise(0.0)
-                                    .cast(pl.Float32).alias(ev))
-
-            avail_traj = [c for c in individual_events if c in traj.columns]
-            if avail_traj:
-                wide_frags.append(traj.select(["date", "code"] + avail_traj))
-                logger.info(f"  Trajectory: {len(avail_traj)} features available")
-            del traj; gc.collect()
-        except Exception as e:
-            logger.error(f"Trajectory failed: {e}")
-
-    if need_enhanced:
-        logger.info("Computing enhanced events...")
-        try:
-            from trainer.genome.enhanced_event_engine import EnhancedEventEngine
-            events = EnhancedEventEngine.compute_events(cs_df)
-            avail_ev = [c for c in individual_events if c in events.columns]
-            if avail_ev:
-                wide_frags.append(events.select(["date", "code"] + avail_ev))
-                logger.info(f"  Enhanced: {len(avail_ev)} events available")
-            del events; gc.collect()
-        except Exception as e:
-            logger.error(f"Enhanced events failed: {e}")
-
-    if need_critical:
-        logger.info("Computing critical events...")
-        try:
-            from trainer.genome.critical_event_engine import CriticalEventEngine
-            critical = CriticalEventEngine.compute_events(cs_df)
-            if not critical.is_empty():
-                critical = critical.with_columns(("L3_" + pl.col("event_name")).alias("event_name"))
-                pivoted = critical.pivot(on="event_name", index=["date", "code"],
-                                        values="intensity", aggregate_function="max")
-                avail_crit = [c for c in individual_events if c in pivoted.columns]
-                if avail_crit:
-                    wide_frags.append(pivoted.select(["date", "code"] + avail_crit))
-                    logger.info(f"  Critical: {len(avail_crit)} events available")
-                del pivoted; gc.collect()
-            del critical; gc.collect()
-        except Exception as e:
-            logger.error(f"Critical events failed: {e}")
-
-    if not wide_frags:
-        return pl.DataFrame()
-
-    wide = wide_frags[0]
-    for frag in wide_frags[1:]:
-        wide = wide.join(frag, on=["date", "code"], how="left")
-    del wide_frags; gc.collect()
-
-    ev_cols = [c for c in wide.columns if c not in ("date", "code")]
-    wide = wide.with_columns([pl.col(c).fill_null(0.0).cast(pl.Float32).alias(c) for c in ev_cols])
-
-    logger.info(f"Event wide table: {wide.height:,} rows, {len(ev_cols)} event columns")
-    return wide
-
-
-def compute_regime(cs_df):
-    """计算当日regime (与species_replay.py一致)"""
-    mkt_daily = (
-        cs_df.sort(["symbol", "date"])
-        .with_columns((pl.col("close").pct_change().over("symbol")).alias("daily_ret"))
-        .filter(pl.col("daily_ret").is_not_null())
-        .group_by("date")
-        .agg([
-            pl.col("daily_ret").mean().alias("mkt_ret"),
-            pl.col("daily_ret").std().alias("mkt_vol"),
-        ])
-        .sort("date")
-    )
-
-    mkt_daily = mkt_daily.with_columns([
-        pl.col("mkt_ret").rolling_mean(20).alias("mkt_ret_smooth"),
-        pl.col("mkt_vol").rolling_mean(20).alias("mkt_vol_smooth"),
-    ])
-
-    vol_q75 = mkt_daily.select(pl.col("mkt_vol_smooth").quantile(0.75)).item() or 0.02
-    ret_q75 = mkt_daily.select(pl.col("mkt_ret_smooth").quantile(0.75)).item() or 0.001
-    ret_q25 = mkt_daily.select(pl.col("mkt_ret_smooth").quantile(0.25)).item() or -0.001
-
-    # 获取目标日期的regime
-    target_row = mkt_daily.filter(pl.col("date") == TARGET_DT)
-    if target_row.is_empty():
-        logger.warning(f"No market data for {TARGET_DT}, defaulting to sideways")
-        return "sideways"
-
-    mr = target_row["mkt_ret_smooth"].item()
-    mv = target_row["mkt_vol_smooth"].item()
-
-    if mr is None or mv is None:
-        return "sideways"
-
-    if mv > vol_q75:
-        regime = "volatile"
-    elif mr > ret_q75:
-        regime = "bull"
-    elif mr < ret_q25:
-        regime = "bear"
-    else:
-        regime = "sideways"
-
-    logger.info(f"Regime for {TARGET_DT}: {regime} (ret_smooth={mr:.6f}, vol_smooth={mv:.6f})")
-    logger.info(f"  Thresholds: vol_q75={vol_q75:.6f}, ret_q75={ret_q75:.6f}, ret_q25={ret_q25:.6f}")
-    return regime
-
-
 def load_name_map():
-    """加载symbol→name映射"""
     map_path = PathGuard.get_meta_path() / "symbol_name_map.parquet"
     if map_path.exists():
         df = pl.read_parquet(str(map_path))
@@ -279,13 +161,18 @@ def load_name_map():
     return {}
 
 
-def load_existing_top20_history():
-    """加载已有的top20历史，用于计算上榜天数"""
-    history = {}  # symbol → set of date strings
-    if not ACOS21_DIR.exists():
-        return history
+def load_top20_history_and_dates():
+    """从top20_all.parquet加载完整历史和交易日历
 
-    # 从top20_all.parquet加载
+    Returns:
+        history: {symbol: set(date_str)} 每只股票历史上榜日期
+        trading_dates: sorted list of all trading date strings in top20_all
+    """
+    history = {}
+    trading_dates = set()
+    if not ACOS21_DIR.exists():
+        return history, []
+
     top20_all_path = ACOS21_DIR / "top20_all.parquet"
     if top20_all_path.exists():
         try:
@@ -296,236 +183,232 @@ def load_existing_top20_history():
                 if sym not in history:
                     history[sym] = set()
                 history[sym].add(dt)
-            logger.info(f"Loaded top20 history: {len(history)} symbols from top20_all.parquet")
+                trading_dates.add(dt)
+            logger.info(f"Loaded top20 history: {len(history)} symbols, {len(trading_dates)} dates")
         except Exception as e:
             logger.warning(f"Failed to load top20_all.parquet: {e}")
 
-    return history
+    return history, sorted(trading_dates)
 
 
-def get_recent_trading_dates(n=20):
-    """获取近N个交易日"""
+def get_all_trading_dates():
+    """获取CS数据中的全部交易日历"""
     cs_base = PathGuard.get_cs_path("daily")
     cs_files = sorted(cs_base.glob("**/data.parquet"))
-
-    # 只需要日期列
     dfs = []
     for f in cs_files:
         parts = f.parts
         year_val = None
         for p in parts:
-            if p.startswith("year="):
-                year_val = int(p.split("=")[1])
-        if year_val is None:
+            if p.startswith("year="): year_val = int(p.split("=")[1])
+        if year_val is None or year_val < TARGET_DT.year - 1:
             continue
-        if year_val >= TARGET_DT.year - 1:
-            try:
-                df = pl.read_parquet(str(f), columns=["date"])
-                dfs.append(df)
-            except Exception:
-                pass
-
+        try:
+            dfs.append(pl.read_parquet(str(f), columns=["date"]))
+        except:
+            pass
     if not dfs:
         return []
-
     all_dates = pl.concat(dfs, how="diagonal_relaxed").select("date").unique().sort("date")
     all_dates = all_dates.filter(pl.col("date") <= TARGET_DT)
-    dates = all_dates.to_series().to_list()
-    return [str(d) for d in dates[-n:]]
+    return [str(d) for d in all_dates.to_series().to_list()]
+
+
+def compute_market_env(cs_df):
+    """计算市场环境"""
+    mkt = (
+        cs_df.sort(["symbol", "date"])
+        .with_columns((pl.col("close").pct_change().over("symbol")).alias("daily_ret"))
+        .filter(pl.col("daily_ret").is_not_null())
+        .group_by("date")
+        .agg([(pl.col("daily_ret") > 0).sum().alias("advancing"), pl.len().alias("total")])
+        .with_columns((pl.col("advancing") / pl.col("total") * 100).rolling_mean(5).alias("advance_pct_5d"))
+        .sort("date")
+        .with_columns(
+            pl.when(pl.col("advance_pct_5d") > 60).then(pl.lit("strong"))
+             .when(pl.col("advance_pct_5d") < 40).then(pl.lit("weak"))
+             .otherwise(pl.lit("neutral")).alias("market_env")
+        )
+    )
+    target = mkt.filter(pl.col("date") == TARGET_DT)
+    if target.is_empty():
+        return "neutral", 50.0
+    env = target["market_env"][0]
+    adv = target["advance_pct_5d"][0] or 50.0
+    return env, adv
+
+
+def score_factor_rank(day_data, weights):
+    """因子加权排名评分"""
+    avail = {f: w for f, w in weights.items() if f in day_data.columns}
+    if not avail:
+        return None
+    rank_exprs = []
+    w_list = []
+    for f, w in avail.items():
+        abs_w = abs(w)
+        w_list.append(abs_w)
+        if w < 0:
+            rank_exprs.append((1.0 - pl.col(f).rank(method="average").cast(pl.Float64) / pl.len()) * abs_w)
+        else:
+            rank_exprs.append(pl.col(f).rank(method="average").cast(pl.Float64) / pl.len() * abs_w)
+    total_w = sum(w_list)
+    return pl.sum_horizontal(rank_exprs) / total_w
+
+
+def score_event(day_events, event_weights, score_name):
+    """事件驱动评分"""
+    avail = {ev: w for ev, w in event_weights.items() if ev in day_events.columns}
+    if not avail:
+        return None
+    score_exprs = [(pl.col(ev).fill_null(0.0) * w).alias(f"_s_{ev}") for ev, w in avail.items()]
+    scored = day_events.with_columns(score_exprs)
+    sc_cols = [c for c in scored.columns if c.startswith("_s_")]
+    scored = scored.with_columns(pl.sum_horizontal(sc_cols).alias(score_name))
+    return scored.select("symbol", pl.col(score_name))
 
 
 def main():
     t0 = time.time()
-    logger.info(f"=== ACOS 2.1 Single-Day Prediction for {TARGET_DATE} ===")
+    logger.info(f"=== ACOS 2.1 (Multi-Species) Prediction for {TARGET_DATE} ===")
 
-    # Step 1: 加载物种注册表
-    species_df = load_species_registry()
-    if species_df.is_empty():
-        logger.error("No species registry found!")
-        return
-
-    # 收集所有事件IC
-    all_event_ic = {}
-    all_event_overall_ic = {}
-    all_combo_members = {}
-    for row in species_df.iter_rows(named=True):
-        try:
-            ev_map = json.loads(row["event_ic_map"])
-            for ev, ic_val in ev_map.items():
-                if ev not in all_event_ic or abs(ic_val) > abs(all_event_ic[ev]):
-                    all_event_ic[ev] = ic_val
-        except Exception:
-            pass
-        try:
-            ov_map = json.loads(row["event_overall_ic_map"])
-            for ev, ic_val in ov_map.items():
-                if ev not in all_event_overall_ic or abs(ic_val) > abs(all_event_overall_ic[ev]):
-                    all_event_overall_ic[ev] = ic_val
-        except Exception:
-            pass
-        try:
-            cm = json.loads(row["combo_members"])
-            all_combo_members.update(cm)
-        except Exception:
-            pass
-
-    # 收集独立事件名
-    individual_events = set()
-    for ev in all_event_ic:
-        if ev in all_combo_members:
-            individual_events.update(all_combo_members[ev])
-        else:
-            individual_events.add(ev)
-
-    logger.info(f"Total events: {len(all_event_ic)} ({len(individual_events)} individual)")
-
-    # 按regime分组species
-    regime_species = {}
-    for row in species_df.iter_rows(named=True):
-        r = row["regime"]
-        if r not in regime_species:
-            regime_species[r] = []
-        regime_species[r].append(row)
-
-    # Step 2: 加载CS数据
+    # Step 1: 加载CS数据
     cs_df = load_cs_data()
     if cs_df.is_empty():
         logger.error("No CS data!")
         return
 
-    # 合并close
     close_df = load_raw_close()
     if not close_df.is_empty():
         cs_df = cs_df.join(close_df, on=["symbol", "date"], how="left")
         del close_df; gc.collect()
 
-    cs_df = cs_df.filter(pl.col("close").is_not_null())
-    cs_df = cs_df.sort(["symbol", "date"])
+    cs_df = cs_df.filter(pl.col("close").is_not_null()).sort(["symbol", "date"])
 
-    # Step 3: 计算事件宽表
-    event_wide = compute_events(cs_df, individual_events)
-    if event_wide.is_empty():
-        logger.error("Event computation failed!")
-        return
+    # Step 2: 计算增强事件
+    logger.info("Computing enhanced events...")
+    from trainer.genome.enhanced_event_engine import EnhancedEventEngine
+    event_wide = EnhancedEventEngine.compute_events(cs_df)
+    if "code" in event_wide.columns and "symbol" not in event_wide.columns:
+        event_wide = event_wide.rename({"code": "symbol"})
+    ev_cols = [c for c in event_wide.columns if c not in ("date", "symbol")]
+    event_wide = event_wide.with_columns([pl.col(c).fill_null(0.0).cast(pl.Float32).alias(c) for c in ev_cols])
 
-    # 添加combo列
-    combo_cols = []
-    for combo_name, members in all_combo_members.items():
-        if combo_name in all_event_ic and len(members) == 2:
-            a, b = members
-            if a in event_wide.columns and b in event_wide.columns:
-                event_wide = event_wide.with_columns(
-                    pl.min_horizontal([pl.col(a), pl.col(b)]).cast(pl.Float32).alias(combo_name)
-                )
-                combo_cols.append(combo_name)
+    # Step 3: 识别市场环境
+    env, adv = compute_market_env(cs_df)
+    species_weights = MARKET_SPECIES_WEIGHTS.get(env, MARKET_SPECIES_WEIGHTS["neutral"])
+    logger.info(f"Market env: {env} (advance_pct={adv:.1f}%)")
+    logger.info(f"Species weights: {species_weights}")
 
-    logger.info(f"Event wide with combos: {len(event_wide.columns)} cols ({len(combo_cols)} combos)")
-
-    # Step 4: 识别regime
-    regime = compute_regime(cs_df)
-
-    # Step 5: 选择适配物种
-    if regime == "bull":
-        active_species = list(regime_species.get("all", []))
-    else:
-        active_species = list(regime_species.get(regime, []))
-        universal_sp = regime_species.get("all", [])
-        for sp in universal_sp:
-            if sp not in active_species:
-                active_species.append(sp)
-
-    logger.info(f"Active species for {regime}: {[sp['species_id'] for sp in active_species]}")
-
-    # 合并事件IC
-    day_cond_ic = {}
-    day_overall_ic = {}
-    for sp in active_species:
-        try:
-            ev_map = json.loads(sp["event_ic_map"])
-            for ev, ic_val in ev_map.items():
-                if ev not in day_cond_ic or abs(ic_val) > abs(day_cond_ic[ev]):
-                    day_cond_ic[ev] = ic_val
-        except Exception:
-            pass
-        try:
-            ov_map = json.loads(sp["event_overall_ic_map"])
-            for ev, ic_val in ov_map.items():
-                if ev not in day_overall_ic or abs(ic_val) > abs(day_overall_ic[ev]):
-                    day_overall_ic[ev] = ic_val
-        except Exception:
-            pass
-
-    # Blended weight: 0.5 × conditional_ic + 0.5 × overall_ic
-    day_ic = {}
-    for ev in set(list(day_cond_ic.keys()) + list(day_overall_ic.keys())):
-        cond = day_cond_ic.get(ev, 0)
-        overall = day_overall_ic.get(ev, 0)
-        day_ic[ev] = 0.5 * cond + 0.5 * overall
-
-    if not day_ic:
-        day_ic = all_event_ic
-
-    # Step 6: 计算alpha_score
+    # Step 4: 各物种独立评分
     day_cs = cs_df.filter(pl.col("date") == TARGET_DT)
     day_ev = event_wide.filter(pl.col("date") == TARGET_DT)
-
-    if day_cs.is_empty() or day_ev.is_empty():
+    if day_cs.is_empty():
         logger.error(f"No data for {TARGET_DT}!")
         return
 
-    avail = {c: day_ic[c] for c in day_ev.columns
-             if c in day_ic and c not in ("date", "code")}
-    logger.info(f"Available events for scoring: {len(avail)}")
+    species_scores = {}
 
-    if not avail:
-        logger.error("No available events for scoring!")
+    # SP_HUNTER
+    hunter_expr = score_factor_rank(day_cs, HUNTER_WEIGHTS)
+    if hunter_expr is not None:
+        species_scores["SP_HUNTER"] = day_cs.select("symbol", hunter_expr.alias("score"))
+
+    # SP_BREAKOUT
+    breakout_df = score_event(day_ev, BREAKOUT_EVENTS, "score")
+    if breakout_df is not None:
+        species_scores["SP_BREAKOUT"] = breakout_df
+
+    # SP_REVERSAL
+    reversal_df = score_event(day_ev, REVERSAL_EVENTS, "score")
+    if reversal_df is not None:
+        species_scores["SP_REVERSAL"] = reversal_df
+
+    # SP_CITIZEN
+    citizen_expr = score_factor_rank(day_cs, CITIZEN_WEIGHTS)
+    if citizen_expr is not None:
+        species_scores["SP_CITIZEN"] = day_cs.select("symbol", citizen_expr.alias("score"))
+
+    if not species_scores:
+        logger.error("No species scores!")
         return
 
-    score_exprs = [
-        (pl.col(ev).fill_null(0.0) * ic_val).alias(f"_s_{ev}")
-        for ev, ic_val in avail.items() if ic_val != 0
-    ]
-    if not score_exprs:
-        logger.error("No non-zero IC events!")
-        return
+    # Step 5: 归一化 + 加权融合
+    merged = day_cs.select("symbol")
+    for sid, sdf in species_scores.items():
+        # 先重命名score列为物种专属列名，避免join冲突
+        merged = merged.join(sdf.rename({"score": f"{sid}_score"}), on="symbol", how="left")
 
-    scored = day_ev.with_columns(score_exprs)
-    sc = [c for c in scored.columns if c.startswith("_s_")]
-    scored = scored.with_columns(pl.sum_horizontal(sc).alias("alpha_score"))
+    # 归一化每个物种到0-1
+    norm_cols = {}
+    for sid in species_scores:
+        col = f"{sid}_score"
+        norm_col = f"{sid}_norm"
+        norm_cols[sid] = norm_col
+        if col in merged.columns:
+            min_v = merged.select(pl.col(col).min()).item() or 0
+            max_v = merged.select(pl.col(col).max()).item() or 1
+            if max_v > min_v:
+                merged = merged.with_columns(((pl.col(col) - min_v) / (max_v - min_v)).alias(norm_col))
+            else:
+                merged = merged.with_columns(pl.lit(0.5).alias(norm_col))
 
-    # 合并CS数据
-    alpha_df = day_cs.select([
-        pl.col("symbol"), pl.col("close")
-    ]).join(
-        scored.select(["code", "alpha_score"]),
-        left_on="symbol", right_on="code", how="left"
-    ).with_columns(
-        pl.col("alpha_score").fill_null(0.0)
-    )
+    # 加权融合
+    fusion_parts = []
+    for sid, weight in species_weights.items():
+        norm_col = norm_cols.get(sid)
+        if norm_col and norm_col in merged.columns:
+            fusion_parts.append(pl.col(norm_col).fill_null(0.0) * weight)
 
-    if alpha_df.height < 20:
-        logger.error(f"Only {alpha_df.height} stocks, need at least 20!")
-        return
+    if fusion_parts:
+        merged = merged.with_columns(pl.sum_horizontal(fusion_parts).alias("fusion_score"))
+    else:
+        first_col = f"{list(species_scores.keys())[0]}_score"
+        merged = merged.with_columns(pl.col(first_col).alias("fusion_score"))
 
-    # Step 7: 选top20
-    top20 = alpha_df.sort("alpha_score", descending=True).head(20)
+    # Step 6: 选Top20 + 每只股票的主导物种
+    top20 = merged.sort("fusion_score", descending=True).head(20)
+    symbols = top20["symbol"].to_list()
+    scores = top20["fusion_score"].to_list()
 
-    # Step 8: 计算上榜天数
-    top20_history = load_existing_top20_history()
-    recent_dates = get_recent_trading_dates(20)
+    # 每只股票的主导物种 = 该股票在哪个物种中排名最高（哪个物种"发现"了它）
+    # 用归一化得分（不加市场权重）判断，这样Breakout/Reversal事件突出的股票不会被Hunter淹没
+    dominant_species = []
+    for sym in symbols:
+        best_sid = None
+        best_norm = -1.0
+        for sid in species_scores:
+            norm_col = norm_cols.get(sid)
+            if norm_col and norm_col in top20.columns:
+                val = top20.filter(pl.col("symbol") == sym).select(pl.col(norm_col)).item()
+                if (val or 0.0) > best_norm:
+                    best_norm = val or 0.0
+                    best_sid = sid
+        dominant_species.append(best_sid or "SP_HUNTER")
 
-    # 添加当日上榜
-    top20_syms = top20["symbol"].to_list()
-    for sym in top20_syms:
+    # Step 7: 计算上榜天数（基于完整历史）
+    top20_history, history_dates = load_top20_history_and_dates()
+    all_trading_dates = get_all_trading_dates()
+
+    # 合并交易日历：top20_all中的日期 + CS中的日期
+    combined_dates = sorted(set(all_trading_dates) | set(history_dates))
+    # 只取TARGET_DT及之前的日期
+    combined_dates = [d for d in combined_dates if d <= TARGET_STR]
+
+    # 将当前日的top20加入历史
+    for sym in symbols:
         if sym not in top20_history:
             top20_history[sym] = set()
         top20_history[sym].add(TARGET_STR)
 
+    # 计算上榜天数
     is_new_list = []
     consecutive_list = []
     total_list = []
-    for sym in top20_syms:
+    for sym in symbols:
         hist = top20_history.get(sym, set())
+        # 在最近20个交易日中统计
+        recent_dates = combined_dates[-20:] if len(combined_dates) >= 20 else combined_dates
         total = sum(1 for d in recent_dates if d in hist)
         consecutive = 0
         for d in reversed(recent_dates):
@@ -537,74 +420,64 @@ def main():
         consecutive_list.append(consecutive)
         total_list.append(total)
 
-    # Step 9: 构建输出
-    _SPECIES_NAMES = {
-        "bull": "牛市猎手", "bear": "熊市守护",
-        "sideways": "震荡适应", "volatile": "波动收割",
-    }
-    sp_display = _SPECIES_NAMES.get(regime, regime)
-    sp_id = f"SP_{regime.upper()}"
-
+    # Step 8: 构建输出
     name_map = load_name_map()
 
-    top20_rows = top20.select([
-        pl.col("symbol"),
-        pl.col("alpha_score").alias("score"),
-    ]).with_columns([
-        (pl.arange(1, pl.len() + 1)).alias("rank"),
-        pl.lit(regime).alias("regime"),
-        pl.lit(sp_id).alias("species_id"),
-        pl.lit(sp_display).alias("species_name"),
-        pl.lit(f'["{sp_id}", "SP_UNIVERSAL"]').alias("contributing_species"),
-        pl.Series("is_new", is_new_list),
-        pl.Series("consecutive_days", consecutive_list),
-        pl.Series("total_days", total_list),
-    ])
+    top20_rows = pl.DataFrame({
+        "symbol": symbols,
+        "score": scores,
+        "rank": list(range(1, len(symbols) + 1)),
+        "regime": [env] * len(symbols),
+        "species_id": dominant_species,
+        "species_name": [SPECIES_NAMES.get(s, s) for s in dominant_species],
+        "contributing_species": [str(list(species_weights.keys()))] * len(symbols),
+        "name": [name_map.get(s, "") for s in symbols],
+        "is_new": is_new_list,
+        "consecutive_days": consecutive_list,
+        "total_days": total_list,
+    })
 
-    # 添加名称
-    if name_map:
-        syms = top20_rows["symbol"].to_list()
-        names = [name_map.get(s, "") for s in syms]
-        top20_rows = top20_rows.with_columns(pl.Series("name", names))
-
-    # Step 10: 保存
+    # Step 9: 保存
     output_dir = ACOS21_DIR / TARGET_DATE
     PathGuard.ensure_dir(output_dir)
     output_path = output_dir / "top20.parquet"
     PathGuard.write_parquet(top20_rows, output_path)
 
     logger.info(f"\n{'='*60}")
-    logger.info(f"ACOS 2.1 Top20 for {TARGET_DATE}:")
+    logger.info(f"ACOS 2.1 Top20 for {TARGET_DATE} (Multi-Species):")
     logger.info(f"{'='*60}")
-    logger.info(f"Regime: {regime}")
-    logger.info(f"Species: {sp_id} + SP_UNIVERSAL")
-    logger.info(f"Events used: {len(avail)}")
+    logger.info(f"Market: {env} (advance={adv:.1f}%)")
+    logger.info(f"Weights: {species_weights}")
+
+    # 物种分布统计
+    sp_counts = {}
+    for s in dominant_species:
+        sp_counts[s] = sp_counts.get(s, 0) + 1
+    logger.info(f"Species distribution: {sp_counts}")
+
     for i, row in enumerate(top20_rows.iter_rows(named=True)):
         name = row.get("name", "")
         sym = row["symbol"]
         score = row["score"]
         cd = row["consecutive_days"]
         td = row["total_days"]
-        new = "🆕" if row["is_new"] else ""
-        logger.info(f"  {i+1:2d}. {sym} {name:8s} score={score:.4f} 上榜{cd}天/总{td}天 {new}")
+        sp = row["species_id"]
+        new = "NEW" if row["is_new"] else ""
+        logger.info(f"  {i+1:2d}. {sym} {name:8s} score={score:.4f} {sp} {cd}d/total{td}d {new}")
 
     logger.info(f"\nSaved to: {output_path}")
     logger.info(f"Total time: {time.time() - t0:.1f}s")
 
-    # 同时更新top20_all.parquet (追加)
+    # 更新top20_all.parquet
     top20_all_path = ACOS21_DIR / "top20_all.parquet"
     try:
-        date_col = pl.lit(TARGET_STR).alias("date")
-        row_to_append = top20_rows.with_columns(date_col)
-
+        row_to_append = top20_rows.with_columns(pl.lit(TARGET_STR).alias("date"))
         if top20_all_path.exists():
             existing = pl.read_parquet(str(top20_all_path))
-            # 删除已有同日数据
             existing = existing.filter(pl.col("date") != TARGET_STR)
             combined = pl.concat([existing, row_to_append], how="diagonal_relaxed")
         else:
             combined = row_to_append
-
         PathGuard.write_parquet(combined, top20_all_path)
         logger.info(f"Updated top20_all.parquet ({combined.height} rows)")
     except Exception as e:

@@ -302,7 +302,11 @@ def worker_compute_single(symbol: str, freq: str, all_affected_dates: List[date]
     
     new_bars = pl.concat(new_df_parts, rechunk=True)
     new_bars = new_bars.sort(["symbol", time_col])
-    
+
+    # 过滤停牌bar（vol=0）：TDX指标计算跳过停牌bar，factor计算必须保持一致
+    if "volume" in new_bars.columns:
+        new_bars = new_bars.filter(pl.col("volume") > 0)
+
     # 获取或初始化状态
     if state_dict is not None:
         # 有缓存状态，检查有效性
@@ -364,6 +368,11 @@ def worker_compute_single(symbol: str, freq: str, all_affected_dates: List[date]
             
             df_comb = pl.concat(all_df_parts, rechunk=True)
             df_comb = df_comb.sort(["symbol", time_col])
+
+            # 过滤停牌bar（vol=0）：TDX指标计算跳过停牌bar，factor计算必须保持一致
+            if "volume" in df_comb.columns:
+                df_comb = df_comb.filter(pl.col("volume") > 0)
+
             calc = get_calculator()
             df_factor = calc.compute_all_factors(df_comb)
             # 只保留新增日期的因子（和递推计算输出一致）
@@ -375,7 +384,11 @@ def worker_compute_single(symbol: str, freq: str, all_affected_dates: List[date]
         
         warmup_df = pl.concat(warmup_parts, rechunk=True)
         warmup_df = warmup_df.sort(["symbol", time_col])
-        
+
+        # 过滤停牌bar（vol=0）：TDX指标计算跳过停牌bar，factor计算必须保持一致
+        if "volume" in warmup_df.columns:
+            warmup_df = warmup_df.filter(pl.col("volume") > 0)
+
         # 从warmup数据初始化状态
         cache = FactorStateCache(freq)
         state = cache.init_from_warmup(symbol, warmup_df)
@@ -604,7 +617,14 @@ class IncrementalUpdater:
         final_df = final_df.sort(["symbol", time_col])
         final_df = final_df.unique(subset=["symbol", time_col], keep="last")
         logger.info(f'✅ 最终结果: {len(final_df)} 行')
-        
+
+        # Universe过滤：排除ST/退市/北交所/新股/停牌等不可交易股票
+        from engines.universe.universe_engine import UniverseEngine
+        before_filter = final_df.height
+        final_df = UniverseEngine.filter_universe_rows(final_df, freq)
+        if before_filter - final_df.height > 0:
+            logger.info(f'✅ Universe过滤: {before_filter} → {final_df.height} 行')
+
         # 只写入包含新增日期的分区
         new_date_partitions = get_affected_partitions(new_dates)
         logger.info(f'  📝 只写入新增日期对应的分区: {new_date_partitions}')

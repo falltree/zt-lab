@@ -242,9 +242,9 @@ class DataHub:
                 logger.error("Raw min60 update failed")
                 return False
         
-        # 构建股票元数据
+        # 构建股票元数据 (force=True: 每次update都重建，确保新上市股票被正确识别)
         logger.info("\n[2/4] Building symbol metadata...")
-        UniverseEngine.build_symbol_metadata()
+        UniverseEngine.build_symbol_metadata(force=True)
 
         from engines.universe.symbol_name_map import SymbolNameMap
         SymbolNameMap.rebuild()
@@ -394,7 +394,7 @@ class DataHub:
         if "daily" in freqs and layer in ["all", "factor_cs"]:
             logger.info("\nBuilding symbol map...")
             try:
-                result = UniverseEngine.build_symbol_metadata()
+                result = UniverseEngine.build_symbol_metadata(force=True)
                 if result is not None and not result.is_empty():
                     logger.info(f"✓ Symbol metadata built: {len(result)} symbols")
                 else:

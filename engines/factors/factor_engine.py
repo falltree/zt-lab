@@ -58,6 +58,10 @@ def _build_state_worker(batch_symbols, freq, warmup_dates, batch_id):
         warmup_raw = warmup_raw.filter(pl.col("date").is_in(warmup_dates))
     else:
         warmup_raw = warmup_raw.filter(pl.col("datetime").dt.date().is_in(warmup_dates))
+
+    # 过滤停牌bar（vol=0）：与factor计算保持一致，状态缓存不能包含停牌bar
+    if "volume" in warmup_raw.columns:
+        warmup_raw = warmup_raw.filter(pl.col("volume") > 0)
     
     cache = FactorStateCache(freq)
     result = {}
@@ -233,7 +237,16 @@ class FactorEngine:
         
         df_combined = pl.concat(all_data, rechunk=True)
         df_combined = df_combined.sort(["symbol", time_col])
-        
+
+        # 过滤停牌bar（vol=0）：TDX指标计算跳过停牌bar，factor计算必须保持一致
+        # 停牌bar的vol=0、amount=0，会污染rolling窗口（如zl12的250bar累计）
+        if "volume" in df_combined.columns:
+            before = df_combined.height
+            df_combined = df_combined.filter(pl.col("volume") > 0)
+            removed = before - df_combined.height
+            if removed > 0:
+                logger.info(f"  过滤停牌bar(vol=0): {before} → {df_combined.height} (removed {removed})")
+
         return df_combined
     
     @staticmethod
@@ -252,14 +265,22 @@ class FactorEngine:
     def _save_by_month_partition(df: pl.DataFrame, freq: str = "daily", batch_id: int = 0) -> int:
         if len(df) == 0:
             return 0
-        
+
         time_col = "datetime" if "datetime" in df.columns else "date"
-        
+
         if "year" not in df.columns:
             df = df.with_columns(pl.col(time_col).dt.year().alias("year"))
         if "month" not in df.columns:
             df = df.with_columns(pl.col(time_col).dt.month().alias("month"))
-        
+
+        # Universe过滤：排除ST/退市/北交所/新股/停牌等不可交易股票
+        # 在保存前过滤，确保factor数据只包含universe过滤后的股票
+        from engines.universe.universe_engine import UniverseEngine
+        df = UniverseEngine.filter_universe_rows(df, freq)
+
+        if len(df) == 0:
+            return 0
+
         total_records = 0
         for (year, month), group_df in df.group_by(["year", "month"]):
             output_path = PathGuard.get_factor_path(freq, year, month)
@@ -371,6 +392,9 @@ class FactorEngine:
             warmup_raw = warmup_raw.filter(pl.col("date").is_in(warmup_dates))
         else:
             warmup_raw = warmup_raw.filter(pl.col("datetime").dt.date().is_in(warmup_dates))
+        # 过滤停牌bar（vol=0）
+        if "volume" in warmup_raw.columns:
+            warmup_raw = warmup_raw.filter(pl.col("volume") > 0)
         logger.info(f"  warmup raw数据: {len(warmup_raw)} 行")
         
         # 并行初始化状态

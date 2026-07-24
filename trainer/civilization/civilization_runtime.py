@@ -1918,8 +1918,8 @@ class CivilizationRuntime:
         symbol_consecutive = {}  # symbol → 当前连续天数
 
         try:
-            # 查找近20个交易日的已有top20数据
-            pred_base = PathGuard.get_predictions_path("")
+            # 查找近20个交易日的已有top20数据（仅从civilization/子目录读取，与acos21隔离）
+            pred_base = PathGuard.get_predictions_path("civilization")
             if PathGuard.exists(pred_base):
                 date_dirs = sorted([
                     d for d in os.listdir(pred_base)
@@ -1932,7 +1932,7 @@ class CivilizationRuntime:
                 recent_symbols_list = []  # [(date_str, set(symbols))] 从最近到最远
                 checked = 0
                 for dd in date_dirs:
-                    pred_path = PathGuard.get_predictions_path(dd, "top20.parquet")
+                    pred_path = pred_base / dd / "top20.parquet"
                     if PathGuard.exists(pred_path):
                         try:
                             prev_df = PathGuard.read_parquet(pred_path)
@@ -1988,10 +1988,6 @@ class CivilizationRuntime:
         PathGuard.ensure_dir(civ_dir)
         civ_pred_path = civ_dir / "top20.parquet"
         PathGuard.write_parquet(top_n_df, civ_pred_path)
-
-        # Also save to storage/predictions/{date}/top20.parquet (兼容旧路径)
-        pred_path = PathGuard.get_predictions_path(dir_date, "top20.parquet")
-        PathGuard.write_parquet(top_n_df, pred_path)
 
         # Also save to storage/predictions/latest/top20.parquet
         latest_path = PathGuard.get_predictions_path("latest", "top20.parquet")

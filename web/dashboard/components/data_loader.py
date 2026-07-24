@@ -9,6 +9,7 @@
 """
 import json
 import os
+import time
 from datetime import date, datetime, timedelta
 from typing import Optional
 
@@ -20,6 +21,7 @@ import polars as pl
 # ===================================================================
 _PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 _STORAGE = os.path.join(_PROJECT_ROOT, "storage")
+_SANDBOX = os.path.join(_PROJECT_ROOT, "sandbox")
 
 # 路径映射: 与PathGuard完全一致，但零依赖
 PATHS = {
@@ -37,6 +39,12 @@ PATHS = {
     "events_combo": os.path.join(_STORAGE, "events", "combo"),
     "market_state": os.path.join(_STORAGE, "market_state", "daily"),
     "raw_daily": "/home/falltree/tdxraw/daily",
+    "vanguard_top20": os.path.join(_SANDBOX, "experiments", "vanguard_top20.parquet"),
+    "v4_top20": os.path.join(_SANDBOX, "experiments", "hunter_v4_top20.parquet"),
+    "v8_top20": os.path.join(_SANDBOX, "experiments", "hunter_v8_top20.parquet"),
+    "range_v11_top20": os.path.join(_SANDBOX, "experiments", "range_v11_top20.parquet"),
+    "cross_mp_top20": os.path.join(_SANDBOX, "experiments", "cross_mp_top20.parquet"),
+    "reversal_top20": os.path.join(_SANDBOX, "experiments", "reversal_top20.parquet"),
 }
 
 
@@ -93,10 +101,31 @@ def load_available_dates(source: str = "civilization") -> list[str]:
     """加载所有有预测数据的日期列表（降序）
 
     Args:
-        source: "civilization" 或 "acos21"，决定从哪个子目录读取
+        source: "civilization" / "acos21" / "vanguard" / "v4" / "v8"，决定从哪个子目录读取
     """
     dates = set()
     pred_base = PATHS["predictions"]
+
+    # 单文件 parquet 数据源（vanguard / v4 / v8）
+    single_file_sources = {
+        "vanguard": PATHS["vanguard_top20"],
+        "v4": PATHS["v4_top20"],
+        "v8": PATHS["v8_top20"],
+        "cross_mp": PATHS["cross_mp_top20"],
+        "reversal": PATHS["reversal_top20"],
+    }
+    if source in single_file_sources:
+        path = single_file_sources[source]
+        if os.path.exists(path):
+            try:
+                df = pl.read_parquet(path, columns=["date"])
+                for d in df["date"].unique().to_list():
+                    ds = str(d)[:10]
+                    if "-" in ds:
+                        dates.add(ds)
+            except Exception:
+                pass
+        return sorted(dates, reverse=True)
 
     # 按source确定子目录
     if source == "acos21":
@@ -163,12 +192,58 @@ def load_top20(date_str: str, source: str = "civilization") -> Optional[pl.DataF
 
     Args:
         date_str: 日期字符串 YYYY-MM-DD
-        source: "civilization" 或 "acos21"
+        source: "civilization" / "acos21" / "vanguard" / "v4" / "v8"
     """
     date_compact = date_str.replace("-", "")
     pred_base = PATHS["predictions"]
 
     df = None
+
+    # 单文件 parquet 数据源（vanguard / v4 / v8），按日期过滤
+    single_file_sources = {
+        "vanguard": PATHS["vanguard_top20"],
+        "v4": PATHS["v4_top20"],
+        "v8": PATHS["v8_top20"],
+        "cross_mp": PATHS["cross_mp_top20"],
+        "reversal": PATHS["reversal_top20"],
+    }
+    if source in single_file_sources:
+        path = single_file_sources[source]
+        if os.path.exists(path):
+            try:
+                all_df = pl.read_parquet(path)
+                if "date" in all_df.columns:
+                    date_col = all_df["date"]
+                    if date_col.dtype == pl.Date:
+                        target_d = date.fromisoformat(date_str)
+                        df = all_df.filter(pl.col("date") == target_d)
+                    elif date_col.dtype == pl.Datetime:
+                        target_d = date.fromisoformat(date_str)
+                        df = all_df.filter(pl.col("date").cast(pl.Date) == target_d)
+                    else:
+                        df = all_df.filter(pl.col("date").cast(pl.Utf8).str.slice(0, 10) == date_str)
+                    if df.is_empty():
+                        df = None
+                    elif "rank" in df.columns:
+                        # 只取 rank <= 20 的股票
+                        df = df.filter(pl.col("rank") <= 20)
+                        if df.is_empty():
+                            df = None
+            except Exception:
+                df = None
+        # 名称修正（与主流程一致）
+        if df is not None and "symbol" in df.columns and "name" in df.columns:
+            try:
+                from engines.universe.symbol_name_map import SymbolNameMap
+                name_map = SymbolNameMap.get_name_map()
+                if name_map:
+                    current_names = df["name"].to_list()
+                    symbols = df["symbol"].to_list()
+                    updated = [name_map.get(s, n) for s, n in zip(symbols, current_names)]
+                    df = df.with_columns(pl.Series("name", updated))
+            except Exception:
+                pass
+        return df
 
     # 按source确定子目录
     if source == "acos21":
@@ -327,13 +402,13 @@ def _rebuild_top20_from_log(date_str: str) -> Optional[pl.DataFrame]:
             alloc_dict = json.loads(alloc_str)
             if alloc_dict:
                 max_strategy = max(alloc_dict, key=alloc_dict.get)
-                if max_strategy in ("Guardian", "SP_001"):
+                if max_strategy in ("Guardian", "SP_001", "SP_REVERSAL"):
                     strategy = "defensive"
                     risk = "risk_off"
-                elif max_strategy in ("Hunter", "SP_002"):
+                elif max_strategy in ("Hunter", "SP_002", "SP_HUNTER", "SP_BREAKOUT"):
                     strategy = "aggressive"
                     risk = "risk_on"
-                elif max_strategy in ("Citizen", "SP_003"):
+                elif max_strategy in ("Citizen", "SP_003", "SP_CITIZEN"):
                     strategy = "stable"
                     risk = "neutral"
 
@@ -510,7 +585,74 @@ def load_species_registry(source: str = "civilization") -> pl.DataFrame:
 
     Args:
         source: "civilization" → 从species/读取, "acos21" → 从predictions/acos21/读取
+                 "vanguard" → 返回内置 Vanguard 物种信息
+                 "v4" / "v8" → 返回内置实验物种信息
     """
+    if source == "vanguard":
+        # Vanguard 单物种 — 返回最小注册表
+        return pl.DataFrame({
+            "species_id": ["SP_VANGUARD"],
+            "species_name": ["先锋排名动量"],
+            "strategy_type": ["SP_VANGUARD"],
+            "semantic_label": ["momentum"],
+            "semantic_description": ["因子广度+预测排名+领先事件，提前1-3天捕获v2/v2.1将选中的股票"],
+            "genome_ids": [""],
+            "active": [True],
+        })
+    if source == "v4":
+        return pl.DataFrame({
+            "species_id": ["SP_HUNTER_V4"],
+            "species_name": ["V4 事件过滤"],
+            "strategy_type": ["SP_HUNTER_V4"],
+            "semantic_label": ["breakout"],
+            "semantic_description": ["Hunter因子+事件过滤增强版"],
+            "genome_ids": [""],
+            "active": [True],
+        })
+    if source == "v8":
+        return pl.DataFrame({
+            "species_id": ["SP_HUNTER_V8"],
+            "species_name": ["V8 突破前夜"],
+            "strategy_type": ["SP_HUNTER_V8"],
+            "semantic_label": ["breakout"],
+            "semantic_description": ["突破前夜信号检测"],
+            "genome_ids": [""],
+            "active": [True],
+        })
+    if source == "cross_mp":
+        # P9 跨周期物种 — 4 个动量/突破物种 (2026-07-08 重构, 向强势突破倾斜)
+        _zh = {
+            "SP_TREND_VOLDRY": "趋势缩量蓄势",
+            "SP_BREAKOUT_PULLBACK": "突破回撤买点",
+            "SP_TREND_DIP": "趋势回撤买点",
+            "SP_VOL_BREAKOUT": "量能突破",
+        }
+        _desc = {
+            "SP_TREND_VOLDRY": "日线趋势上升/强势 + 60min成交量萎缩 → 蓄势待发",
+            "SP_BREAKOUT_PULLBACK": "日线突破低位 + 60min超卖/下行 → 突破后回撤入场",
+            "SP_TREND_DIP": "日线趋势上升 + 60min因子超卖 → 上升趋势中的回撤买点",
+            "SP_VOL_BREAKOUT": "日线成交量突破/上升 + 60min超卖/下行 → 量价配合突破",
+        }
+        return pl.DataFrame({
+            "species_id": list(_zh.keys()),
+            "species_name": list(_zh.values()),
+            "strategy_type": list(_zh.keys()),
+            "semantic_label": ["momentum", "breakout", "momentum", "breakout"],
+            "semantic_description": list(_desc.values()),
+            "genome_ids": [""] * 4,
+            "active": [True] * 4,
+        })
+    if source == "reversal":
+        # 逆势物种 V6d — 单物种, 熊市/震荡中的超跌反弹专家 (35-43号研究证明 reversal 是熊市最优物种)
+        return pl.DataFrame({
+            "species_id": ["SP_REVERSAL"],
+            "species_name": ["逆势物种 V6d"],
+            "strategy_type": ["SP_REVERSAL"],
+            "semantic_label": ["reversal"],
+            "semantic_description": ["V6d (生产版本): V5g (V4-l+SMX生命线+大角度惩罚) + 33因子强共振OR硬过滤 (mdi_el/rsi1_eh/jzd_tdn) + 加权. 跨期 top20 +0.85%, big_dn 3.2%; 7月 +5.08%, big_dn 1.2%. V6e 分层选股已回退 (Tier2 稀释优势). 35-43号反向工程研究证明: CS 因子无法预测启动前/启动当日延续性, reversal V6d 是熊市最优物种."],
+            "genome_ids": [""],
+            "active": [True],
+        })
     if source == "acos21":
         # ACOS 2.1物种注册表
         df = _safe_read_parquet(os.path.join(PATHS["predictions"], "acos21", "species_registry.parquet"))
@@ -571,7 +713,10 @@ def load_daily_summary(source: str = "acos21") -> pl.DataFrame:
 
     Args:
         source: "acos21" → 从predictions/acos21/读取, "civilization" → 从predictions/读取
+                 "vanguard" / "v4" / "v8" → 返回空 DataFrame（无汇总数据）
     """
+    if source in ("vanguard", "v4", "v8", "cross_mp", "reversal"):
+        return pl.DataFrame()
     if source == "acos21":
         df = _safe_read_parquet(os.path.join(PATHS["predictions"], "acos21", "daily_summary.parquet"))
         if df is not None and not df.is_empty():
@@ -590,6 +735,544 @@ def load_system_state() -> dict:
         except Exception:
             pass
     return {}
+
+
+def _check_top20_exists_for_date(selected_date: str) -> bool:
+    """检查指定日期是否有V2/V2.1/Vanguard的top20数据"""
+    date_compact = selected_date.replace("-", "")
+    pred_base = PATHS["predictions"]
+
+    # 检查ACOS 2.1 top20_all.parquet中是否有该日期
+    acos21_path = os.path.join(pred_base, "acos21", "top20_all.parquet")
+    if os.path.exists(acos21_path):
+        try:
+            df = pl.scan_parquet(acos21_path)
+            date_col = df.collect_schema().get("date")
+            if date_col is not None:
+                if date_col.is_date() or date_col.is_datetime():
+                    from datetime import date as dt_date
+                    y, m, d = int(date_compact[:4]), int(date_compact[4:6]), int(date_compact[6:8])
+                    result = df.filter(pl.col("date") == dt_date(y, m, d)).collect()
+                else:
+                    result = df.filter(pl.col("date") == date_compact).collect()
+                if len(result) > 0:
+                    return True
+        except Exception:
+            pass
+
+    # 检查V2 civilization目录下是否有该日期的top20
+    civ_dir = os.path.join(pred_base, "civilization", date_compact)
+    if os.path.isdir(civ_dir):
+        top20_path = os.path.join(civ_dir, "top20.parquet")
+        if os.path.isfile(top20_path):
+            return True
+
+    # 检查Vanguard/V4/V8实验数据中是否有该日期
+    from datetime import date as dt_date
+    y, m, d = int(date_compact[:4]), int(date_compact[4:6]), int(date_compact[6:8])
+    target_date = dt_date(y, m, d)
+    for exp_path in [PATHS["vanguard_top20"], PATHS["v4_top20"], PATHS["v8_top20"], PATHS["cross_mp_top20"], PATHS["reversal_top20"]]:
+        if os.path.exists(exp_path):
+            try:
+                df = pl.scan_parquet(exp_path)
+                date_col = df.collect_schema().get("date")
+                if date_col is not None:
+                    if date_col.is_date() or date_col.is_datetime():
+                        result = df.filter(pl.col("date") == target_date).collect()
+                    else:
+                        result = df.filter(pl.col("date") == selected_date).collect()
+                    if len(result) > 0:
+                        return True
+            except Exception:
+                pass
+
+    return False
+
+
+def load_pullback_signals(selected_date: str) -> Optional[pl.DataFrame]:
+    """加载指定日期的回调买点监控信号
+
+    信号来源（原版恢复 2026-07-06）：
+      1. 轨迹事件评分：JQD零轴穿越、QD底背离、价格底背离等事件打分，score>=5触发
+      2. QD<30回调买点：QD下降到30以下即触发
+
+    选股源（6 个物种，过去 45 个交易日窗口）：
+      ACOS v2 / v2.1 / V4 / V8 / Vanguard / P9 跨周期
+
+    数据来源：sandbox/debug/sp_pullback_backtest_v2.parquet（由 sp_pullback_research.py 生成）
+    自动更新：当检测到 top20 数据比买点数据新时，自动触发重新生成。
+
+    Args:
+        selected_date: 日期字符串 YYYY-MM-DD（买点信号触发日）
+
+    返回列: symbol, name, list_date, buy_close, list_close, pullback_pct,
+            days_after_list, source, signal_name, signal_wr, score,
+            latest_close, change_pct
+
+    特殊返回值:
+        "NO_TOP20_DATA" - 当日尚无 top20 数据，需等待数据更新
+    """
+    # 先检查当日是否有 top20 数据（6 个源任一有即可）
+    if not _check_top20_exists_for_date(selected_date):
+        return "NO_TOP20_DATA"
+
+    backtest_path = os.path.join(_PROJECT_ROOT, "sandbox", "debug", "sp_pullback_backtest_v2.parquet")
+
+    # 检查是否需要更新买点数据（top20 比买点数据新时自动触发）
+    _check_and_refresh_pullback_data(backtest_path)
+
+    if not os.path.exists(backtest_path):
+        return None
+
+    try:
+        df = pl.read_parquet(backtest_path)
+    except Exception:
+        return None
+
+    if df.is_empty() or "symbol" not in df.columns:
+        return None
+
+    # 筛选买点日期 = selected_date
+    if "buy_date" not in df.columns:
+        return None
+
+    df = df.with_columns(
+        pl.col("buy_date").cast(pl.Utf8).alias("buy_date_str")
+    )
+    df = df.filter(pl.col("buy_date_str").str.slice(0, 10) == selected_date)
+
+    if df.is_empty():
+        return None
+
+    # 加载股票名称
+    name_map = _load_symbol_name_map()
+
+    # 加载最新收盘价
+    symbols = df["symbol"].unique().to_list()
+    latest_closes = load_latest_closes(symbols)
+
+    # 去重：同一股票只保留 signal_wr 最高的一条（先排序确保确定性）
+    sort_col = "signal_wr" if "signal_wr" in df.columns else "pullback_pct"
+    df = df.sort(["symbol", sort_col], descending=[False, True]).unique(subset=["symbol"], keep="first")
+
+    # 添加名称和最新收盘价
+    df = df.with_columns([
+        pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name"),
+        pl.col("symbol").map_elements(lambda s: latest_closes.get(s), return_dtype=pl.Float64).alias("latest_close"),
+    ])
+
+    # 计算涨跌（基于买点收盘价）
+    if "buy_close" in df.columns and "latest_close" in df.columns:
+        df = df.with_columns(
+            ((pl.col("latest_close") - pl.col("buy_close")) / (pl.col("buy_close") + 1e-8) * 100).alias("change_pct")
+        )
+
+    # 选择输出列
+    output_cols = ["symbol", "name", "list_date", "buy_close", "list_close", "pullback_pct",
+                   "days_after_list", "source", "signal_name", "signal_wr", "score",
+                   "latest_close", "change_pct"]
+    avail_cols = [c for c in output_cols if c in df.columns]
+    result = df.select(avail_cols)
+
+    # 稳定排序：回调幅度降序 + signal_wr 降序 + symbol 升序
+    result = result.sort(["pullback_pct", "signal_wr", "symbol"], descending=[True, True, False])
+
+    return result
+
+
+def _check_and_refresh_pullback_data(backtest_path: str) -> None:
+    """检查买点数据是否需要更新，如果 top20 数据更新了则自动重新生成
+
+    逻辑：比较 backtest 文件的修改时间和最新 top20 数据的修改时间
+    如果 top20 数据比 backtest 新，则后台运行 sp_pullback_research.py 重新生成
+    """
+    import subprocess
+
+    # 获取最新 top20 目录/文件的修改时间
+    pred_base = PATHS["predictions"]
+    latest_top20_mtime = 0
+
+    # 检查 civilization / acos21 目录下的 top20 文件
+    for sub_dir_name in ["acos21", "civilization"]:
+        sub_dir = os.path.join(pred_base, sub_dir_name)
+        if not os.path.exists(sub_dir):
+            continue
+        for entry in os.listdir(sub_dir):
+            if len(entry) == 8 and entry.isdigit():
+                top20_path = os.path.join(sub_dir, entry, "top20.parquet")
+                if os.path.isfile(top20_path):
+                    mtime = os.path.getmtime(top20_path)
+                    if mtime > latest_top20_mtime:
+                        latest_top20_mtime = mtime
+            # acos21 的 top20_all.parquet
+            if entry == "top20_all.parquet":
+                top20_path = os.path.join(sub_dir, entry)
+                if os.path.isfile(top20_path):
+                    mtime = os.path.getmtime(top20_path)
+                    if mtime > latest_top20_mtime:
+                        latest_top20_mtime = mtime
+
+    # 检查实验数据（Vanguard / V4 / V8 / P9 / 逆势）的修改时间
+    for exp_key in ["vanguard_top20", "v4_top20", "v8_top20", "cross_mp_top20", "reversal_top20"]:
+        exp_path = PATHS[exp_key]
+        if os.path.exists(exp_path):
+            mtime = os.path.getmtime(exp_path)
+            if mtime > latest_top20_mtime:
+                latest_top20_mtime = mtime
+
+    # 获取 backtest 文件的修改时间
+    if not os.path.exists(backtest_path):
+        # 文件不存在，需要生成
+        _trigger_pullback_refresh()
+        return
+
+    backtest_mtime = os.path.getmtime(backtest_path)
+
+    # 如果 top20 数据比 backtest 新，触发更新
+    if latest_top20_mtime > backtest_mtime:
+        _trigger_pullback_refresh()
+
+
+def _trigger_pullback_refresh() -> None:
+    """后台触发买点数据重新生成（sp_pullback_research.py）"""
+    import subprocess
+    script_path = os.path.join(_PROJECT_ROOT, "sandbox", "debug", "sp_pullback_research.py")
+    if not os.path.exists(script_path):
+        return
+
+    # 检查是否已经在运行（lock 文件防并发）
+    lock_path = os.path.join(_PROJECT_ROOT, "sandbox", "debug", ".pullback_refresh.lock")
+    if os.path.exists(lock_path):
+        # 检查 lock 文件是否超过 30 分钟（防止死锁）
+        lock_age = time.time() - os.path.getmtime(lock_path)
+        if lock_age < 1800:
+            return  # 仍在运行中（30 分钟内）
+        # 超过 30 分钟，lock 过期，删除继续
+
+    try:
+        # 创建 lock 文件
+        with open(lock_path, "w") as f:
+            f.write(str(os.getpid()))
+
+        # 后台运行
+        subprocess.Popen(
+            ["python3", script_path],
+            cwd=_PROJECT_ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except Exception:
+        pass
+
+def load_sell_signals(selected_date: str) -> Optional[pl.DataFrame]:
+    """加载指定日期的卖出守卫信号
+
+    信号来源：SP_SELLGUARD卖出守卫物种
+      SP_SELL_ACCEL: 加速度衰减（QD升+JQD/SD/JSD降）
+      SP_SELL_VOLUME: 量价背离（价格涨+量缩+趋势结构弱）
+      SP_SELL_DIVERGE: 多因子共振（3+因子同时背离）
+
+    数据来源：storage/predictions/sellguard/sell_signals.parquet（由sp_sellguard.py生成）
+
+    Args:
+        selected_date: 日期字符串 YYYY-MM-DD
+
+    返回列: symbol, name, sell_date, sell_close, list_date, list_close,
+            gain_pct, days_after_list, source, species_id, species_name,
+            signal_detail, n_events, latest_close, change_pct
+    """
+    sell_path = os.path.join(_PROJECT_ROOT, "storage", "predictions", "sellguard", "sell_signals.parquet")
+
+    if not os.path.exists(sell_path):
+        return None
+
+    try:
+        df = pl.read_parquet(sell_path)
+    except Exception:
+        return None
+
+    if df.is_empty() or "symbol" not in df.columns:
+        return None
+
+    # 筛选卖出日期=selected_date
+    if "sell_date" not in df.columns:
+        return None
+
+    df = df.with_columns(
+        pl.col("sell_date").cast(pl.Utf8).alias("sell_date_str")
+    )
+    df = df.filter(pl.col("sell_date_str").str.slice(0, 10) == selected_date)
+
+    if df.is_empty():
+        return None
+
+    # 只保留最近22个交易日内上榜的股票
+    if "days_after_list" in df.columns:
+        df = df.filter(pl.col("days_after_list") <= 22)
+
+    if df.is_empty():
+        return None
+
+    # 加载股票名称
+    name_map = _load_symbol_name_map()
+
+    # 加载最新收盘价
+    symbols = df["symbol"].unique().to_list()
+    latest_closes = load_latest_closes(symbols)
+
+    # 去重：同一股票只保留n_events最多的记录（多物种触发时保留最强信号）
+    if "n_events" in df.columns:
+        df = df.sort(["symbol", "n_events", "gain_pct"], descending=[False, True, False])
+        df = df.unique(subset=["symbol"], keep="first")
+
+    # 添加名称和最新收盘价
+    if "name" not in df.columns or df["name"].null_count() == len(df):
+        df = df.with_columns(
+            pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name")
+        )
+
+    df = df.with_columns(
+        pl.col("symbol").map_elements(lambda s: latest_closes.get(s), return_dtype=pl.Float64).alias("latest_close"),
+    )
+
+    # 计算涨跌（基于卖出日收盘价）
+    if "sell_close" in df.columns and "latest_close" in df.columns:
+        df = df.with_columns(
+            ((pl.col("latest_close") - pl.col("sell_close")) / pl.col("sell_close") * 100).alias("change_pct")
+        )
+
+    # 选择输出列（物种版）
+    output_cols = ["symbol", "name", "sell_date", "sell_close", "list_date", "list_close",
+                   "gain_pct", "days_after_list", "source",
+                   "species_id", "species_name", "signal_detail", "n_events",
+                   "latest_close", "change_pct"]
+    avail_cols = [c for c in output_cols if c in df.columns]
+    result = df.select(avail_cols)
+
+    # 排序：n_events降序 + gain_pct降序 + symbol升序（确保顺序固定）
+    sort_cols = []
+    sort_desc = []
+    if "n_events" in result.columns:
+        sort_cols.append("n_events"); sort_desc.append(True)
+    if "gain_pct" in result.columns:
+        sort_cols.append("gain_pct"); sort_desc.append(True)
+    if "symbol" in result.columns:
+        sort_cols.append("symbol"); sort_desc.append(False)
+    if sort_cols:
+        result = result.sort(sort_cols, descending=sort_desc)
+
+    return result
+
+
+def search_stock(keyword: str) -> Optional[pl.DataFrame]:
+    """搜索股票：根据代码或名称关键词，查找该股票在 ACOS V2、ACOS 2.1、Vanguard、V4、V8 的上榜记录
+
+    Args:
+        keyword: 股票代码或名称关键词（至少1个字符）
+
+    Returns:
+        包含以下列的DataFrame:
+        - symbol: 股票代码
+        - name: 股票名称
+        - date: 上榜日期
+        - source: 来源（V2 / 2.1 / Vanguard / V4 / V8）
+        - detail: 详情（物种名/信号名等）
+        - close: 收盘价（如有）
+        如果无结果返回None
+    """
+    if not keyword or not keyword.strip():
+        return None
+    keyword = keyword.strip()
+
+    name_map = _load_symbol_name_map()
+    results = []
+
+    # 1. 搜索ACOS V2 top20
+    civ_base = os.path.join(PATHS["predictions"], "civilization")
+    if os.path.exists(civ_base):
+        for entry in os.listdir(civ_base):
+            if len(entry) == 8 and entry.isdigit():
+                top20_path = os.path.join(civ_base, entry, "top20.parquet")
+                if not os.path.isfile(top20_path):
+                    continue
+                try:
+                    df = pl.read_parquet(top20_path)
+                    if "symbol" not in df.columns:
+                        continue
+                    # 筛选匹配的股票
+                    mask = pl.col("symbol").str.contains(f"(?i){keyword}")
+                    if "name" in df.columns:
+                        mask = mask | pl.col("name").str.contains(f"(?i){keyword}")
+                    matched = df.filter(mask)
+                    if matched.is_empty():
+                        continue
+                    ds = f"{entry[:4]}-{entry[4:6]}-{entry[6:8]}"
+                    for row in matched.iter_rows(named=True):
+                        results.append({
+                            "symbol": row.get("symbol", ""),
+                            "name": row.get("name", name_map.get(row.get("symbol", ""), "")),
+                            "date": ds,
+                            "source": "V2",
+                            "detail": row.get("species_name", "强势突破"),
+                            "close": row.get("pick_close"),
+                        })
+                except Exception:
+                    continue
+
+    # 2. 搜索ACOS 2.1 top20_all
+    acos21_path = os.path.join(PATHS["predictions"], "acos21", "top20_all.parquet")
+    if not os.path.exists(acos21_path):
+        acos21_path = os.path.join(PATHS["predictions"], "top20_all.parquet")
+    if os.path.exists(acos21_path):
+        try:
+            df = pl.read_parquet(acos21_path)
+            if "symbol" in df.columns:
+                mask = pl.col("symbol").str.contains(f"(?i){keyword}")
+                if "name" in df.columns:
+                    mask = mask | pl.col("name").str.contains(f"(?i){keyword}")
+                matched = df.filter(mask)
+                if not matched.is_empty():
+                    for row in matched.iter_rows(named=True):
+                        raw_date = str(row.get("date", ""))[:10]
+                        sp_name = row.get("species_name", "")
+                        if not sp_name and "contributing_species" in matched.columns:
+                            sp_name = str(row.get("contributing_species", ""))
+                        results.append({
+                            "symbol": row.get("symbol", ""),
+                            "name": row.get("name", name_map.get(row.get("symbol", ""), "")),
+                            "date": raw_date,
+                            "source": "2.1",
+                            "detail": sp_name or "多物种",
+                            "close": row.get("pick_close"),
+                        })
+        except Exception:
+            pass
+
+    # 3. 搜索 Vanguard top20（单文件 parquet）
+    vanguard_path = PATHS["vanguard_top20"]
+    if os.path.exists(vanguard_path):
+        try:
+            df = pl.read_parquet(vanguard_path)
+            if "symbol" in df.columns:
+                mask = pl.col("symbol").str.contains(f"(?i){keyword}")
+                if "name" in df.columns:
+                    mask = mask | pl.col("name").str.contains(f"(?i){keyword}")
+                matched = df.filter(mask)
+                if not matched.is_empty():
+                    for row in matched.iter_rows(named=True):
+                        raw_date = str(row.get("date", ""))[:10]
+                        results.append({
+                            "symbol": row.get("symbol", ""),
+                            "name": row.get("name", name_map.get(row.get("symbol", ""), "")),
+                            "date": raw_date,
+                            "source": "Vanguard",
+                            "detail": "先锋排名动量",
+                            "close": row.get("pick_close"),
+                        })
+        except Exception:
+            pass
+
+    # 4. 搜索 V4/V8 实验数据
+    exp_dir = os.path.join(_PROJECT_ROOT, "sandbox", "experiments")
+    for ver in ["v4", "v8"]:
+        exp_path = os.path.join(exp_dir, f"hunter_{ver}_top20.parquet")
+        if os.path.exists(exp_path):
+            try:
+                df = pl.read_parquet(exp_path)
+                if "symbol" in df.columns:
+                    mask = pl.col("symbol").str.contains(f"(?i){keyword}")
+                    if "name" in df.columns:
+                        mask = mask | pl.col("name").str.contains(f"(?i){keyword}")
+                    matched = df.filter(mask)
+                    if not matched.is_empty():
+                        # 只取每天 top20
+                        if "rank" in matched.columns:
+                            matched = matched.filter(pl.col("rank") <= 20)
+                        for row in matched.iter_rows(named=True):
+                            raw_date = str(row.get("date", ""))[:10]
+                            results.append({
+                                "symbol": row.get("symbol", ""),
+                                "name": row.get("name", name_map.get(row.get("symbol", ""), "")),
+                                "date": raw_date,
+                                "source": ver.upper(),
+                                "detail": row.get("species_name", f"Hunter-{ver.upper()}"),
+                                "close": row.get("pick_close"),
+                            })
+            except Exception:
+                pass
+
+    # 5. 搜索 P9 跨周期物种 top20
+    cross_mp_path = PATHS.get("cross_mp_top20")
+    if cross_mp_path and os.path.exists(cross_mp_path):
+        try:
+            df = pl.read_parquet(cross_mp_path)
+            if "symbol" in df.columns:
+                mask = pl.col("symbol").str.contains(f"(?i){keyword}")
+                if "name" in df.columns:
+                    mask = mask | pl.col("name").str.contains(f"(?i){keyword}")
+                matched = df.filter(mask)
+                if not matched.is_empty():
+                    if "rank" in matched.columns:
+                        matched = matched.filter(pl.col("rank") <= 20)
+                    # 物种中文名映射 (2026-07-08 重构: 4 动量/突破物种)
+                    _sp_zh = {
+                        "SP_TREND_VOLDRY": "趋势缩量蓄势",
+                        "SP_BREAKOUT_PULLBACK": "突破回撤买点",
+                        "SP_TREND_DIP": "趋势回撤买点",
+                        "SP_VOL_BREAKOUT": "量能突破",
+                    }
+                    for row in matched.iter_rows(named=True):
+                        raw_date = str(row.get("date", ""))[:10]
+                        sp_id = row.get("species_id", "")
+                        results.append({
+                            "symbol": row.get("symbol", ""),
+                            "name": row.get("name", name_map.get(row.get("symbol", ""), "")),
+                            "date": raw_date,
+                            "source": "P9",
+                            "detail": _sp_zh.get(sp_id, sp_id or "跨周期"),
+                            "close": row.get("pick_close"),
+                        })
+        except Exception:
+            pass
+
+    # 6. 搜索逆势物种 top20
+    reversal_path = PATHS.get("reversal_top20")
+    if reversal_path and os.path.exists(reversal_path):
+        try:
+            df = pl.read_parquet(reversal_path)
+            if "symbol" in df.columns:
+                mask = pl.col("symbol").str.contains(f"(?i){keyword}")
+                if "name" in df.columns:
+                    mask = mask | pl.col("name").str.contains(f"(?i){keyword}")
+                matched = df.filter(mask)
+                if not matched.is_empty():
+                    if "rank" in matched.columns:
+                        matched = matched.filter(pl.col("rank") <= 20)
+                    for row in matched.iter_rows(named=True):
+                        raw_date = str(row.get("date", ""))[:10]
+                        results.append({
+                            "symbol": row.get("symbol", ""),
+                            "name": row.get("name", name_map.get(row.get("symbol", ""), "")),
+                            "date": raw_date,
+                            "source": "逆势",
+                            "detail": "逆势物种 V6d",
+                            "close": row.get("pick_close"),
+                        })
+        except Exception:
+            pass
+
+    if not results:
+        return None
+
+    result_df = pl.DataFrame(results, schema={
+        "symbol": pl.Utf8, "name": pl.Utf8, "date": pl.Utf8,
+        "source": pl.Utf8, "detail": pl.Utf8, "close": pl.Float64,
+    })
+
+    # 按日期降序排列
+    result_df = result_df.sort("date", descending=True)
+    return result_df
 
 
 def load_backtest_results() -> pl.DataFrame:

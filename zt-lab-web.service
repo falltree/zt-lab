@@ -1,0 +1,16 @@
+[Unit]
+Description=ZT-Lab ACOS Streamlit Dashboard (port 50168)
+After=network.target
+
+[Service]
+Type=simple
+User=falltree
+WorkingDirectory=/home/falltree/zt-lab
+ExecStart=/usr/bin/python3 -m streamlit run /home/falltree/zt-lab/web/dashboard/Home.py --server.port 50168 --server.address 0.0.0.0 --server.headless=true
+Restart=on-failure
+RestartSec=10
+Environment=PYTHONPATH=/home/falltree/zt-lab
+Environment=HOME=/home/falltree
+
+[Install]
+WantedBy=multi-user.target

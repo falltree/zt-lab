@@ -65,7 +65,7 @@ class UniverseEngine:
                 if not symbol_code:
                     continue
 
-                name, list_date = cls._read_tdx_info(txt_file)
+                name, list_date, last_date = cls._read_tdx_info(txt_file)
                 if not name:
                     continue
 
@@ -75,9 +75,12 @@ class UniverseEngine:
 
                 # Determine if new stock: list_date after 2022 means real IPO date
                 # (前复权 data for old stocks starts from 2015, not real IPO)
+                # 使用last_date(数据最后日期)替代date.today()，确保is_new_stock
+                # 基于数据时间而非构建时间判断
                 is_new_stock = False
                 if list_date and list_date > date(2022, 1, 1):
-                    days_since_ipo = (date.today() - list_date).days
+                    ref_date = last_date or date.today()
+                    days_since_ipo = (ref_date - list_date).days
                     is_new_stock = days_since_ipo < 180  # < 180 calendar days ≈ 120 trading days
 
                 records.append({
@@ -324,6 +327,90 @@ class UniverseEngine:
         return result
 
     # ================================================================
+    # Universe Row Filter (factor/CS引擎共享的行级过滤)
+    # ================================================================
+
+    @staticmethod
+    def filter_universe_rows(df: pl.DataFrame, freq: str = "daily") -> pl.DataFrame:
+        """对factor/CS DataFrame进行行级universe过滤。
+
+        过滤规则:
+        1. 静态排除: ST + 退市 + 北交所 (来自metadata)
+        2. 动态排除: 新股 (list_date距row date不足180日历天)
+           - list_date > 2022-01-01 才是真实IPO日期 (TDX前复权对老股从2015年开始)
+           - list_date <= 2022-01-01 的老股跳过180天检查
+           - list_date为null的股票保守排除
+        3. 动态排除: 停牌股 (vol=0，仅当vol列存在时)
+
+        对日线和60分钟数据均过滤。
+        """
+        time_col = "datetime" if "datetime" in df.columns else "date"
+        if time_col not in df.columns:
+            return df
+
+        try:
+            meta = UniverseEngine.get_metadata()
+            if meta is None or meta.is_empty():
+                logger.warning("filter_universe_rows: no metadata, only filtering suspended")
+                if "vol" in df.columns:
+                    before = df.height
+                    df = df.filter(pl.col("vol") > 0)
+                    if before - df.height > 0:
+                        logger.info(f"  停牌过滤: {before} → {df.height}")
+                return df
+
+            before = df.height
+
+            # 1. 静态排除: ST + 退市 + 北交所
+            excluded = meta.filter(
+                pl.col("is_st")
+                | pl.col("name").str.contains("退")
+                | pl.col("is_bj")
+            )
+            excluded_symbols = set(excluded["symbol"].to_list())
+            if excluded_symbols:
+                df = df.filter(~pl.col("symbol").is_in(excluded_symbols))
+
+            # 2. 动态排除: 新股 (list_date距row date不足180日历天)
+            # 对于datetime列，先转为date再与list_date比较
+            list_date_map = meta.select(["symbol", "list_date"])
+            df = df.join(list_date_map, on="symbol", how="left")
+            min_calendar_days = 180  # 120交易日 * 1.5
+            real_ipo_threshold = date(2022, 1, 1)
+
+            if time_col == "datetime":
+                row_date_expr = pl.col(time_col).dt.date()
+            else:
+                row_date_expr = pl.col(time_col)
+
+            df = df.filter(
+                pl.col("list_date").is_not_null()
+                & (
+                    # 老股票(list_date <= 2022-01-01): list_date非真实IPO日，跳过检查
+                    (pl.col("list_date") <= pl.lit(real_ipo_threshold))
+                    # 新股票(list_date > 2022-01-01): list_date为真实IPO日，执行180天检查
+                    | ((row_date_expr - pl.col("list_date")).dt.total_days() >= min_calendar_days)
+                )
+            )
+            df = df.drop("list_date")
+
+            # 3. 动态排除: 停牌股 (vol=0)
+            if "vol" in df.columns:
+                df = df.filter(pl.col("vol") > 0)
+
+            removed = before - df.height
+            if removed > 0:
+                logger.info(f"  Universe filter ({freq}): {before} → {df.height} (removed {removed} ST/退市/北交所/新股/停牌)")
+
+            return df
+
+        except Exception as e:
+            logger.warning(f"filter_universe_rows failed: {e}, skipping filter")
+            if "vol" in df.columns:
+                df = df.filter(pl.col("vol") > 0)
+            return df
+
+    # ================================================================
     # 辅助方法
     # ================================================================
 
@@ -342,6 +429,10 @@ class UniverseEngine:
         前复权数据的第一行是数据最早日期(可能不是真实IPO日期)。
         对于老股票，前复权从2015年开始；对于新股票，第一行就是IPO日期。
         因此list_date是"数据中最早日期"，用于新股过滤时需结合交易天数。
+
+        返回: (name, list_date, last_date)
+        - list_date: 第一条数据日期（新股=IPO日期，老股≈2015年）
+        - last_date: 最后一条数据日期（用于判断is_new_stock，替代date.today()）
         """
         try:
             with open(filepath, "r", encoding="gbk", errors="ignore") as f:
@@ -351,7 +442,7 @@ class UniverseEngine:
             # Parse name: "600000 浦发银行 日线 前复权"
             m = re.match(r'(\d{6})\s+(.+?)\s+(?:日线|5分钟线|周线|月线)', first_line)
             if not m:
-                return None, None
+                return None, None, None
 
             name = m.group(2).replace(' ', '')
             # Remove prefixes like XD, XR, DR, N, C
@@ -360,18 +451,25 @@ class UniverseEngine:
             # Parse list_date from first data line
             # lines[0] = header, lines[1] = first data
             list_date = None
+            last_date = None
             if len(lines) >= 2:
                 first_data = lines[1].strip()
                 date_match = re.match(r'(\d{4}/\d{2}/\d{2})', first_data)
                 if date_match:
                     list_date = datetime.strptime(date_match.group(1), "%Y/%m/%d").date()
 
-            # Count total trading days in data
-            n_trading_days = max(0, len(lines) - 1)  # -1 for header
+                # Parse last_date from last non-comment data line
+                for line in reversed(lines):
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        date_match = re.match(r'(\d{4}/\d{2}/\d{2})', line)
+                        if date_match:
+                            last_date = datetime.strptime(date_match.group(1), "%Y/%m/%d").date()
+                        break
 
-            return name if name else None, list_date
+            return name if name else None, list_date, last_date
         except Exception:
-            return None, None
+            return None, None, None
 
     @staticmethod
     def _classify_board(symbol: str, exchange: str) -> str:
