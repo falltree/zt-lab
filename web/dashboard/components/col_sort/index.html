@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { min-height: 0; }
+  body { margin: 0; padding: 2px 0; background: transparent;
+         font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  #dbg { color: #60a5fa; font-size: 12px; margin: 0 0 4px 2px; min-height: 15px; }
+  #scroller { overflow-x: auto; max-width: 100%; padding: 2px; }
+  #row { display: flex; flex-wrap: nowrap; width: max-content; min-width: 100%; }
+  .col-item {
+    background: #334155; color: #cbd5e1; font-size: 15px; font-weight: 600;
+    padding: 10px 9px; text-align: center; white-space: nowrap;
+    border-right: 1px solid #2d3b4f; cursor: grab; user-select: none; touch-action: none;
+  }
+  .col-item.dragging { background: #2563eb; color: #fff; box-shadow: 0 5px 16px rgba(37,99,235,.55); }
+  .col-item.drag-left { box-shadow: -3px 0 0 0 #3b82f6; }
+  .col-item.drag-right { box-shadow: 3px 0 0 0 #3b82f6; }
+  body.nodrag { -webkit-user-select: none; user-select: none; cursor: grabbing; }
+  #bar { display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #334155; }
+  #bar button {
+    flex: 1; border: none; border-radius: 8px; padding: 9px 0;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  #save { background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; }
+  #close { background: #1e293b; color: #94a3b8; border: 1px solid #334155 !important; }
+</style>
+</head>
+<body>
+<div id="dbg">拖拽事件计数: down=0 move=0 up=0</div>
+<div id="scroller"><div id="row"></div></div>
+<div id="bar">
+  <button id="save">✔ 保存顺序</button>
+  <button id="close">✖ 关闭</button>
+</div>
+<script>
+(function () {
+  var items = [], order = [];
+  var draggingKey = null, dropKey = null, dropLeft = false, dragging = false;
+  var cDown = 0, cMove = 0, cUp = 0;
+
+  function post(msg) { msg.isStreamlitMessage = true; window.parent.postMessage(msg, "*"); }
+  function sendReady() { post({ type: "streamlit:componentReady", apiVersion: 1 }); }
+  function sendHeight() {
+    var h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight, 90);
+    post({ type: "streamlit:setFrameHeight", height: h });
+  }
+  function sendValue(v) { post({ type: "streamlit:setComponentValue", value: v, dataType: "json" }); }
+  function dbg() { document.getElementById("dbg").textContent =
+    "拖拽事件计数: down=" + cDown + " move=" + cMove + " up=" + cUp; }
+
+  function renderRow() {
+    var row = document.getElementById("row");
+    row.innerHTML = "";
+    order.forEach(function (key) {
+      var rec = items.filter(function (it) { return it.key === key; })[0];
+      var el = document.createElement("div");
+      el.className = "col-item";
+      el.dataset.key = key;
+      el.textContent = rec ? rec.label : key;
+      row.appendChild(el);
+    });
+  }
+  function clearInd() {
+    document.querySelectorAll(".drag-left, .drag-right").forEach(function (x) {
+      x.classList.remove("drag-left", "drag-right");
+    });
+    dropKey = null;
+  }
+  function onStart(e, x) {
+    if (dragging) return;
+    var el = e.target.closest && e.target.closest(".col-item");
+    if (!el) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    dragging = true;
+    draggingKey = el.dataset.key;
+    el.classList.add("dragging");
+    document.body.classList.add("nodrag");
+    if (e.cancelable) e.preventDefault();
+    cDown++; dbg();
+  }
+  function onMove(e, x, y) {
+    if (!dragging) return;
+    var t = document.elementFromPoint(x, y);
+    if (!t || !t.closest) return;
+    var target = t.closest(".col-item");
+    if (!target || target.dataset.key === draggingKey) { clearInd(); return; }
+    dropKey = target.dataset.key;
+    var r = target.getBoundingClientRect();
+    dropLeft = x < r.left + r.width / 2;
+    clearInd();
+    target.classList.add(dropLeft ? "drag-left" : "drag-right");
+    cMove++; dbg();
+  }
+  function onEnd(e) {
+    if (!dragging) return;
+    dragging = false;
+    document.body.classList.remove("nodrag");
+    var el = document.querySelector(".col-item.dragging");
+    if (el) el.classList.remove("dragging");
+    // 松开点 X (兼容 pointer/mouse/touch)
+    var xr = null;
+    if (e) {
+      if (e.clientX !== undefined) xr = e.clientX;
+      else if (e.changedTouches && e.changedTouches[0]) xr = e.changedTouches[0].clientX;
+    }
+    var max = Math.max(document.body.scrollWidth, document.documentElement.scrollWidth);
+    if (xr !== null && xr !== undefined && xr > max) xr = max - 1;
+    var drag = draggingKey;
+    draggingKey = null;
+    // 按非拖拽格子中点的 X 确定插入位置 (落在任何地方都有确定位置, 不依赖悬停目标)
+    var comps = Array.prototype.slice.call(document.querySelectorAll(".col-item"));
+    var nonDrag = comps.filter(function (c) { return c.dataset.key !== drag; });
+    var cur = order.slice().filter(function (k) { return k !== drag; });
+    var pos = cur.length;
+    if (xr !== null && xr !== undefined) {
+      for (var i = 0; i < nonDrag.length; i++) {
+        var r = nonDrag[i].getBoundingClientRect();
+        if (xr < r.left + r.width / 2) { pos = i; break; }
+      }
+    }
+    cur.splice(pos, 0, drag);
+    order = cur;
+    clearInd();
+    renderRow();
+    cUp++; dbg();
+    sendHeight();
+  }
+
+  document.getElementById("save").addEventListener("click", function () {
+    sendValue({ order: order.slice(), action: "save" });
+  });
+  document.getElementById("close").addEventListener("click", function () {
+    sendValue({ order: null, action: "close" });
+  });
+
+  window.addEventListener("message", function (e) {
+    var data = e.data;
+    if (!data || data.type !== "streamlit:render") return;
+    var raw = (data.args || {}).items || [];
+    items = raw.map(function (it) { return { key: it.key, label: it.label }; });
+    order = items.map(function (it) { return it.key; });
+    renderRow();
+    dbg();
+  });
+
+  var el = document.getElementById("row");
+  // Pointer Events (桌面/触屏/触摸板都兼容)
+  el.addEventListener("pointerdown", function (e) { onStart(e, e.clientX); });
+  document.addEventListener("pointermove", function (e) { onMove(e, e.clientX, e.clientY); });
+  document.addEventListener("pointerup", onEnd);
+  document.addEventListener("pointercancel", onEnd);
+  // Mouse 兜底 (某些环境无 PointerEvent)
+  el.addEventListener("mousedown", function (e) { onStart(e, e.clientX); });
+  document.addEventListener("mousemove", function (e) { onMove(e, e.clientX, e.clientY); });
+  document.addEventListener("mouseup", onEnd);
+  // Touch 兜底
+  el.addEventListener("touchstart", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (t) onStart(e, t.clientX);
+  }, { passive: false });
+  document.addEventListener("touchmove", function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (t && e.cancelable) e.preventDefault();
+    if (t) onMove(e, t.clientX, t.clientY);
+  }, { passive: false });
+  document.addEventListener("touchend", onEnd);
+
+  sendReady();
+  sendHeight();
+  var _n = 0, _t = setInterval(function () { sendHeight(); if (++_n > 12) clearInterval(_t); }, 200);
+})();
+</script>
+</body>
+</html>

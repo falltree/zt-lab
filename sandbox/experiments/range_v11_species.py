@@ -1,13 +1,39 @@
-"""Range V1.1 震荡物种 — 单日预测 + 全量 Replay 模块
+"""Range V1.1 震荡物种 V2 — 单日预测 + 全量 Replay 模块
+
+V2 设计 (2026-07-27):
+  用户要求: range v1.1 不应该是超卖反弹物种, 而是寻找在震荡市场中
+  "刚刚启动或即将启动的强势股". 虽然这些股票可能存在超跌反弹的特征,
+  但重点是它们更可能成为强势上涨的股票, 而不仅仅是具备超跌反弹的特征.
+
+V2 改造:
+  1. 事件筛选层 (_filter_startup_events):
+     - 保留启动型事件: 突破 (brk_*_p90_up), 金叉 (cross_*_golden), 极高位 (ext_*_high),
+       上涨加速 (L3_accel_*_bull), 上涨反转 (L3_rev_*_bull), 下跌减速 (L3_decel_*_bear),
+       区间向上漂移 (L3_range_drift_up), BB 收紧 (L3_range_bb_squeeze)
+     - 删除超卖反弹事件: 极低位 (ext_*_low), 双底共振 (MP_bot_align_*),
+       日线超卖+60min回升 (MP_dLow_m60Rev_*), 下跌破位 (brk_*_p10_dn),
+       死叉 (cross_*_death), 区间放量同步 (L3_range_vol_sync) 等
+  2. 强势特征 z-score 评分 (compute_startup_features):
+     - intraday_strength (当日强势)
+     - close_strength (收盘强势)
+     - up_with_volume (放量上涨)
+     - bull_alignment (多头排列)
+     - ret_5d_pos (5日正动量)
+     - ma5_above_ma20 (短期上穿中期)
+     - vol_z_score_pos (量能异动正向)
+  3. 自动进化 (_load_dynamic_weights):
+     - 每次预测从 feedback_store 加载滚动 AUC, 动态调整特征权重
+     - 每次预测后写入特征快照到 feedback_store (供后续 AUC 计算)
+     - 基于 is_strong_up (5d涨>5% & 10d涨>5%) 计算 AUC
 
 支持:
   1. predict_range_v11(date_key, n=20) — 单日预测 (用于 trainhub range-v11-predict)
   2. replay_range_v11(start_date, end_date) — 全量 replay (用于 trainhub range-v11-replay)
 
 事件生成 (on-the-fly from CS + raw OHLCV):
-  - 100 技术事件 (7 模板扫描 33 CS 因子轨迹, 来自 Script 12)
-  - 18 结构事件 (6 模板扫描 18 OHLCV 结构特征, 来自 Script 50)
-  - 共 118 事件, K=70 walkforward IC 排序
+  - 100 技术事件 (7 模板扫描 33 CS 因子轨迹, 来自 Script 12) → V2 筛选后 ~30 启动型
+  - 18 结构事件 (6 模板扫描 18 OHLCV 结构特征, 来自 Script 50) → V2 筛选后 ~10 启动型
+  - 多周期事件 (日线+60min, Script 55) → V2 筛选后 ~20 启动型
 
 冠军配置 (Locked):
   K=70, alpha=0.2, min_n=3, lambda=0.5, TOP-N=20, t3dom
@@ -56,14 +82,172 @@ TDX_INDEX_DIR = "/home/falltree/tdxraw/index_daily"
 
 # ============== 物种配置 ==============
 
-SPECIES_ID = "SP_RANGE_V11"
+SPECIES_ID = "SP_RANGE_V11_V2"
 SOURCE = "range_v11"
 
+# ============== V2 事件筛选配置 ==============
+# 仅保留启动型事件 (用户要求: 寻找"刚刚启动或即将启动的强势股")
+# 删除超卖反弹事件 (extreme_low/dbl_bot/d_low_m_rev 等), 这些与 vtype 物种重合
+
+# 启动型事件名前缀 (保留这些, 其余过滤掉)
+STARTUP_EVENT_PREFIXES = [
+    # 技术事件 - 突破类
+    "brk_",          # 注意: 仅 *_p90_up 保留 (在 _is_startup_event 中进一步过滤)
+    # 技术事件 - 金叉
+    "cross_",        # 仅 *_golden 保留
+    # 技术事件 - 极高位 (强势)
+    "ext_",          # 仅 *_high 保留
+    # 技术事件 - 上涨加速/反转/下跌减速
+    "L3_accel_",     # 仅 *_bull 保留
+    "L3_rev_",       # 仅 *_bull 保留
+    "L3_decel_",     # 仅 *_bear 保留 (下跌减速=启动信号)
+    # 技术事件 - 区间启动
+    "L3_range_drift_up",
+    "L3_range_bb_squeeze",
+    # 结构事件 - 启动型 (大写 S_)
+    "S_ext_",        # 仅 *_high 保留
+    "S_brk_",        # 仅 *_up 保留
+    "S_rev_",        # 仅 *_bull 保留
+    "S_decel_",      # 仅 *_bear 保留
+    "S_accel_",      # 仅 *_bull 保留
+    # 多周期事件 - 启动型
+    "MP_top_align_",         # 双顶共振 (强势)
+    "MP_dHigh_m_dec_",       # 日线高位+60min减速 (强势调整)
+    "MP_dbl_brk_up",         # 双周期回升 (启动)
+    # 单因子状态事件 - 启动型 (Script 55)
+    "MP_d_",                  # 仅 *_extreme_high / *_break_up_p30 / *_trend_up 保留
+    "MP_m_",                  # 仅 *_extreme_high / *_break_up_p30 / *_trend_up 保留
+    # 跨因子组合 - 启动型 (only *_both_high / *_both_recover)
+    "MP_",
+]
+
+# 明确要排除的事件名后缀 (超卖反弹类, 与 vtype 重合)
+EXCLUDED_EVENT_SUFFIXES = [
+    "_p10_dn",        # 跌破前期低位
+    "_death",         # 死叉
+    "_low",           # 极低位 (超卖)
+    "_bull_decel",    # 上涨减速 (乏力) - 仅 *_decel_*_bull
+    "_bear_accel",   # 下跌加速 - 仅 *_accel_*_bear
+    "_bear_rev",     # 下跌反转 - 仅 *_rev_*_bear
+    "_drift_dn",     # 区间向下漂移
+    "_vol_sync",     # 区间放量同步 (低位反弹嫌疑)
+    "MP_dLow_m60Rev_",   # 日线超卖+60min回升 (超卖反弹)
+    "MP_bot_align_",     # 双底共振 (超卖)
+    "MP_dbl_brk_dn",     # 双周期回落 (下跌)
+    "MP_d_low_m_dec",    # 日线低位+60min减速 (低位)
+    "MP_d_low_m_rev",    # 日线低位+60min回升 (超卖反弹)
+    "MP_dbl_bot",        # 双底共振 (超卖)
+    "_both_low",         # 双因子极低位 (超卖)
+    "_both_decline",     # 双因子下跌
+    "S_flag_",           # Type D 标志 (fb_down/vol_spike_low 等低位事件)
+]
+
+# V2 强势特征评分权重 (默认值, 可由 feedback_store 滚动 AUC 覆盖)
+# 这些特征衡量"启动强度", 与 vtype 物种不同 (vtype 关注反转, range_v11 关注启动)
+W_INTRADAY_STRENGTH = 1.0    # 当日强势 (AUC 最强)
+W_CLOSE_STRENGTH = 0.9       # 收盘强势
+W_UP_WITH_VOLUME = 0.8       # 放量上涨
+W_BULL_ALIGNMENT = 0.7       # 多头排列
+W_RET_5D_POS = 0.6           # 5日正动量
+W_MA5_ABOVE_MA20 = 0.5       # 短期上穿中期
+W_VOL_Z_POS = 0.4            # 量能异动正向
+
+# V2 强势特征评分混合系数 (alpha_event * (1 - mixing) + strong_zscore * mixing)
+# 0.0 = 纯事件评分 (V1 行为), 1.0 = 纯强势评分, 0.5 = 平衡
+STRONG_MIXING = 0.4
+
+# ============== 自动进化参数加载 ==============
+# 可调参数 (与 species_param_store.py 的 schema 对应)
+# 默认值与 schema 默认值一致; load_params() 从 storage/species_params/active/range_v11.json 覆盖
+
+# Top-K IC 事件数 (评分时仅使用 IC 前 K 个事件)
 K_VALUE = 70
+# IC^alpha 权重指数 (越大头部权重越集中)
 ALPHA_VALUE = 0.2
+# 最小事件数门槛 (低于此数的候选不输出)
 MIN_N_VALUE = 3
+# 事件数 boost 系数 (alpha_boosted = alpha_score * (1 + lambda * log2(n)))
 LAMBDA_VALUE = 0.5
+# 每日输出股票数
 TOP_N = 20
+# 负 IC 事件惩罚开关 (类似 vtype V3 的 neg_penalty, 2026-07-26 新增)
+# True: 将负 IC 事件作为惩罚项, 降低假信号股票得分
+USE_NEG_PENALTY = True
+# 负 IC 事件惩罚系数 (越大过滤越狠, 0.5 = 适度减分)
+NEG_PENALTY_SCALE = 0.5
+
+# V2: 是否启用事件筛选 (启动型事件过滤)
+USE_STARTUP_FILTER = True
+# V2: 是否启强势特征评分
+USE_STRONG_SCORING = True
+# V2: 是否启用自动进化 (滚动 AUC 权重)
+USE_DYNAMIC_WEIGHTS = True
+# V2: 反馈滚动窗口 (天)
+FEEDBACK_LOOKBACK_DAYS = 60
+# V2: 是否保存反馈快照
+SAVE_FEEDBACK_ON_PREDICT = True
+
+
+def load_params() -> dict:
+    """从 species_param_store 加载当前激活参数到模块全局变量
+
+    自动进化系统 (species_optimizer) 通过修改 storage/species_params/active/range_v11.json
+    调整这些参数, 本函数在 predict/replay 入口处调用以同步最新参数.
+
+    Returns:
+        当前激活的参数 dict
+    """
+    global K_VALUE, ALPHA_VALUE, MIN_N_VALUE, LAMBDA_VALUE, TOP_N
+    global USE_NEG_PENALTY, NEG_PENALTY_SCALE
+    global USE_STARTUP_FILTER, USE_STRONG_SCORING, USE_DYNAMIC_WEIGHTS
+    global FEEDBACK_LOOKBACK_DAYS, SAVE_FEEDBACK_ON_PREDICT, STRONG_MIXING
+    global W_INTRADAY_STRENGTH, W_CLOSE_STRENGTH, W_UP_WITH_VOLUME
+    global W_BULL_ALIGNMENT, W_RET_5D_POS, W_MA5_ABOVE_MA20, W_VOL_Z_POS
+
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        params = load_active_params("range_v11")
+        K_VALUE = params.get("k_value", K_VALUE)
+        ALPHA_VALUE = params.get("alpha_value", ALPHA_VALUE)
+        MIN_N_VALUE = params.get("min_n_value", MIN_N_VALUE)
+        LAMBDA_VALUE = params.get("lambda_value", LAMBDA_VALUE)
+        TOP_N = params.get("top_n", TOP_N)
+        USE_NEG_PENALTY = params.get("use_neg_penalty", USE_NEG_PENALTY)
+        NEG_PENALTY_SCALE = params.get("neg_penalty_scale", NEG_PENALTY_SCALE)
+        # V2 新增参数
+        USE_STARTUP_FILTER = params.get("use_startup_filter", USE_STARTUP_FILTER)
+        USE_STRONG_SCORING = params.get("use_strong_scoring", USE_STRONG_SCORING)
+        USE_DYNAMIC_WEIGHTS = params.get("use_dynamic_weights", USE_DYNAMIC_WEIGHTS)
+        FEEDBACK_LOOKBACK_DAYS = params.get("feedback_lookback_days", FEEDBACK_LOOKBACK_DAYS)
+        SAVE_FEEDBACK_ON_PREDICT = params.get("save_feedback_on_predict", SAVE_FEEDBACK_ON_PREDICT)
+        STRONG_MIXING = params.get("strong_mixing", STRONG_MIXING)
+        W_INTRADAY_STRENGTH = params.get("w_intraday_strength", W_INTRADAY_STRENGTH)
+        W_CLOSE_STRENGTH = params.get("w_close_strength", W_CLOSE_STRENGTH)
+        W_UP_WITH_VOLUME = params.get("w_up_with_volume", W_UP_WITH_VOLUME)
+        W_BULL_ALIGNMENT = params.get("w_bull_alignment", W_BULL_ALIGNMENT)
+        W_RET_5D_POS = params.get("w_ret_5d_pos", W_RET_5D_POS)
+        W_MA5_ABOVE_MA20 = params.get("w_ma5_above_ma20", W_MA5_ABOVE_MA20)
+        W_VOL_Z_POS = params.get("w_vol_z_pos", W_VOL_Z_POS)
+        return params
+    except Exception:
+        return {
+            "k_value": K_VALUE,
+            "alpha_value": ALPHA_VALUE,
+            "min_n_value": MIN_N_VALUE,
+            "lambda_value": LAMBDA_VALUE,
+            "top_n": TOP_N,
+            "use_neg_penalty": USE_NEG_PENALTY,
+            "neg_penalty_scale": NEG_PENALTY_SCALE,
+            "use_startup_filter": USE_STARTUP_FILTER,
+            "use_strong_scoring": USE_STRONG_SCORING,
+            "use_dynamic_weights": USE_DYNAMIC_WEIGHTS,
+            "strong_mixing": STRONG_MIXING,
+        }
+
+
+# 模块加载时同步一次参数
+load_params()
+
 FUSION_WEIGHTS = {"t2": 0.2, "t3": 0.5, "t4": 0.2, "t5": 0.1}
 REGIME_THRESHOLD = 13.5
 WARMUP_DAYS = 200
@@ -951,6 +1135,330 @@ def generate_mp_events(df: pl.DataFrame) -> pl.DataFrame:
     return events.unique(subset=["date", "code", "event_name"])
 
 
+# ============== V2: 事件筛选 + 强势特征 + 自动进化 ==============
+
+def _is_startup_event(event_name: str) -> bool:
+    """判断事件是否为启动型事件 (V2 核心)
+
+    启动型事件:
+      - 突破前期高位 (brk_*_p90_up)
+      - 金叉 (cross_*_golden)
+      - 极高位 (ext_*_high)
+      - 上涨加速 (L3_accel_*_bull)
+      - 上涨反转 (L3_rev_*_bull)
+      - 下跌减速 (L3_decel_*_bear)
+      - 区间向上漂移 (L3_range_drift_up)
+      - BB 收紧 (L3_range_bb_squeeze)
+      - 结构启动 (S_ext_*_high, S_brk_*_up, S_rev_*_bull, S_decel_*_bear, S_accel_*_bull)
+      - 多周期启动 (MP_top_align_*, MP_dbl_brk_up, MP_dHigh_m_dec_*, 启动型单因子状态)
+      - 跨因子启动 (*_both_high, *_both_recover)
+
+    排除事件 (与 vtype 物种重合):
+      - 极低位 (ext_*_low, S_ext_*_low)
+      - 死叉 (cross_*_death)
+      - 跌破前期低位 (brk_*_p10_dn, S_brk_*_dn)
+      - 双底共振 (MP_bot_align_*, MP_dbl_bot)
+      - 日线超卖+60min回升 (MP_dLow_m60Rev_*)
+      - 下跌加速/反转 (L3_accel_*_bear, L3_rev_*_bear)
+      - 上涨减速 (L3_decel_*_bull)
+      - 区间向下漂移 (L3_range_drift_dn)
+      - 区间放量同步 (L3_range_vol_sync)
+      - Type D 标志 (S_flag_*)
+      - 跨因子下跌 (*_both_low, *_both_decline)
+    """
+    if not event_name:
+        return False
+
+    # 1. 先检查排除规则 (优先级高)
+    for suffix in EXCLUDED_EVENT_SUFFIXES:
+        if suffix in event_name:
+            return False
+
+    # 2. 检查启动型事件前缀
+    for prefix in STARTUP_EVENT_PREFIXES:
+        if event_name.startswith(prefix):
+            # 进一步过滤: 同前缀下的反向事件
+            if event_name.endswith("_p10_dn"):
+                return False
+            if event_name.endswith("_death"):
+                return False
+            if event_name.endswith("_low"):
+                return False
+            # L3_decel_*_bull (上涨减速) 和 L3_accel_*_bear (下跌加速) 排除
+            if "decel_" in event_name and event_name.endswith("_bull"):
+                return False
+            if "accel_" in event_name and event_name.endswith("_bear"):
+                return False
+            # L3_rev_*_bear (下跌反转) 排除
+            if event_name.startswith("L3_rev_") and event_name.endswith("_bear"):
+                return False
+            # L3_range_drift_dn / L3_range_vol_sync 排除
+            if event_name == "L3_range_drift_dn":
+                return False
+            if event_name == "L3_range_vol_sync":
+                return False
+            # S_ext_*_low, S_brk_*_dn, S_rev_*_bear, S_decel_*_bull, S_accel_*_bear 排除
+            if event_name.startswith("S_"):
+                if event_name.endswith("_low") or event_name.endswith("_dn"):
+                    return False
+                if event_name.endswith("_bear") and "decel_" not in event_name:
+                    return False
+                if event_name.endswith("_bull") and "accel_" not in event_name:
+                    return False
+            # MP_ 跨因子: 只保留 both_high 和 both_recover
+            if "_both_" in event_name:
+                if not (event_name.endswith("_both_high") or event_name.endswith("_both_recover")):
+                    return False
+            # MP 单因子: 只保留 extreme_high, break_up_p30, trend_up
+            if event_name.startswith("MP_d_") or event_name.startswith("MP_m_"):
+                if not any(s in event_name for s in ["extreme_high", "break_up_p30", "trend_up"]):
+                    return False
+            # MP_dHigh_m_dec_ 是强势调整, 保留
+            # MP_top_align_ 是双顶共振, 保留
+            # MP_dbl_brk_up 是双周期回升, 保留
+            return True
+
+    # 3. 其他事件名 (无启动型前缀) - 默认排除
+    return False
+
+
+def _filter_startup_events(events: pl.DataFrame) -> pl.DataFrame:
+    """过滤事件为启动型 (V2)"""
+    if events.is_empty() or not USE_STARTUP_FILTER:
+        return events
+    return events.filter(
+        pl.col("event_name").map_elements(_is_startup_event, return_dtype=pl.Boolean)
+    )
+
+
+def compute_startup_features(df: pl.DataFrame) -> pl.DataFrame:
+    """计算强势启动特征 (V2)
+
+    这些特征衡量"启动强度":
+      - intraday_strength: (close - open) / open (当日强势, AUC 最强)
+      - close_strength: (close - low) / (high - low) (收盘强势)
+      - up_with_volume: 放量上涨 (vol_ratio_5d > 1.3 AND ret_1d > 0)
+      - bull_alignment: 多头排列 (ma5 > ma10 > ma20 > ma60)
+      - ret_5d_pos: 5日正动量 (max(ret_5d, 0))
+      - ma5_above_ma20: ma5 > ma20 (短期上穿中期)
+      - vol_z_score_pos: max(vol_z_score, 0) (量能异动正向)
+    """
+    df = df.sort(["symbol", "date"])
+
+    # 价格动量
+    df = df.with_columns([
+        pl.col("close").pct_change(1).over("symbol").cast(pl.Float32).alias("ret_1d"),
+        pl.col("close").pct_change(5).over("symbol").cast(pl.Float32).alias("ret_5d"),
+    ])
+
+    # 均线
+    df = df.with_columns([
+        pl.col("close").rolling_mean(5).over("symbol").cast(pl.Float32).alias("ma5"),
+        pl.col("close").rolling_mean(10).over("symbol").cast(pl.Float32).alias("ma10"),
+        pl.col("close").rolling_mean(20).over("symbol").cast(pl.Float32).alias("ma20"),
+        pl.col("close").rolling_mean(60).over("symbol").cast(pl.Float32).alias("ma60"),
+    ])
+
+    # 量能
+    df = df.with_columns([
+        pl.col("volume").rolling_mean(5).over("symbol").cast(pl.Float32).alias("vol_ma5"),
+        pl.col("volume").rolling_std(20).over("symbol").cast(pl.Float32).alias("vol_std_20d"),
+    ])
+    df = df.with_columns([
+        (pl.col("volume") / (pl.col("vol_ma5") + 1)).cast(pl.Float32).alias("vol_ratio_5d"),
+        (pl.col("volume") / (pl.col("vol_std_20d") + 1)).cast(pl.Float32).alias("vol_z_score"),
+    ])
+
+    # 当日强度特征 (AUC 最强)
+    df = df.with_columns([
+        ((pl.col("close") - pl.col("open")) / (pl.col("open") + 1e-6))
+        .cast(pl.Float32).alias("intraday_strength"),
+        ((pl.col("close") - pl.col("low")) / (pl.col("high") - pl.col("low") + 1e-6))
+        .cast(pl.Float32).alias("close_strength"),
+    ])
+
+    # 量价配合
+    df = df.with_columns(
+        ((pl.col("ret_1d") > 0) & (pl.col("vol_ratio_5d") > 1.3))
+        .alias("up_with_volume")
+    )
+
+    # 多头排列
+    df = df.with_columns(
+        ((pl.col("ma5") > pl.col("ma10")) & (pl.col("ma10") > pl.col("ma20")) &
+         (pl.col("ma20") > pl.col("ma60"))).alias("bull_alignment")
+    )
+
+    # 5日正动量 (负动量归零)
+    df = df.with_columns(
+        pl.when(pl.col("ret_5d") > 0)
+        .then(pl.col("ret_5d"))
+        .otherwise(0.0)
+        .cast(pl.Float32).alias("ret_5d_pos")
+    )
+
+    # 短期上穿中期
+    df = df.with_columns(
+        (pl.col("ma5") > pl.col("ma20")).alias("ma5_above_ma20")
+    )
+
+    # 量能异动正向
+    df = df.with_columns(
+        pl.when(pl.col("vol_z_score") > 0)
+        .then(pl.col("vol_z_score"))
+        .otherwise(0.0)
+        .cast(pl.Float32).alias("vol_z_score_pos")
+    )
+
+    return df
+
+
+def compute_strong_zscore(df: pl.DataFrame, target_dates: list) -> pl.DataFrame:
+    """计算强势特征 z-score 加权评分 (cross-sectional, 按日)
+
+    Args:
+        df: 已计算强势特征的 DataFrame
+        target_dates: 目标日期列表
+
+    Returns:
+        DataFrame 增加 z_intraday, z_close, z_up_vol, z_bull, z_ret5d, z_ma5xma20, z_vol_z, strong_score 列
+    """
+    if df.is_empty():
+        return df
+
+    # 仅在 target_dates 上做 z-score (避免跨日污染)
+    df = df.with_columns(pl.col("date").is_in(target_dates).alias("_is_target"))
+
+    # 计算每日 cross-sectional z-score
+    df = df.with_columns([
+        ((pl.col("intraday_strength") - pl.col("intraday_strength").mean().over("date")) /
+         (pl.col("intraday_strength").std().over("date") + 1e-6))
+        .cast(pl.Float32).alias("z_intraday"),
+        ((pl.col("close_strength") - pl.col("close_strength").mean().over("date")) /
+         (pl.col("close_strength").std().over("date") + 1e-6))
+        .cast(pl.Float32).alias("z_close"),
+        ((pl.col("ret_5d_pos") - pl.col("ret_5d_pos").mean().over("date")) /
+         (pl.col("ret_5d_pos").std().over("date") + 1e-6))
+        .cast(pl.Float32).alias("z_ret5d"),
+        ((pl.col("vol_z_score_pos") - pl.col("vol_z_score_pos").mean().over("date")) /
+         (pl.col("vol_z_score_pos").std().over("date") + 1e-6))
+        .cast(pl.Float32).alias("z_vol_z"),
+    ])
+
+    # 布尔特征转 0/1
+    df = df.with_columns([
+        pl.col("up_with_volume").cast(pl.Float32).alias("up_vol_f"),
+        pl.col("bull_alignment").cast(pl.Float32).alias("bull_align_f"),
+        pl.col("ma5_above_ma20").cast(pl.Float32).alias("ma5xma20_f"),
+    ])
+
+    # 加权评分 (动态权重优先, 否则用默认权重)
+    df = df.with_columns(
+        (pl.col("z_intraday") * W_INTRADAY_STRENGTH +
+         pl.col("z_close") * W_CLOSE_STRENGTH +
+         pl.col("z_ret5d") * W_RET_5D_POS +
+         pl.col("z_vol_z") * W_VOL_Z_POS +
+         pl.col("up_vol_f") * W_UP_WITH_VOLUME +
+         pl.col("bull_align_f") * W_BULL_ALIGNMENT +
+         pl.col("ma5xma20_f") * W_MA5_ABOVE_MA20
+        ).cast(pl.Float32).alias("strong_score")
+    )
+
+    return df
+
+
+def _load_dynamic_weights() -> dict:
+    """从 feedback_store 加载滚动 AUC 权重 (自动进化核心)
+
+    每次预测时调用, 基于近 60 天反馈数据计算每个特征对"强势上涨"的 AUC,
+    AUC 越高权重越大, AUC 接近 0.5 时降权 (区分度弱).
+
+    Returns:
+        {feature_name: weight} 归一化后的权重, 若反馈不足返回 None
+    """
+    if not USE_DYNAMIC_WEIGHTS:
+        return None
+    try:
+        from sandbox.experiments.species_feedback_store import compute_feature_auc
+        # 基于 is_strong_up (5d涨>5% & 10d涨>5%) 计算 AUC
+        auc_map = compute_feature_auc(
+            species=SOURCE,
+            features=["intraday_strength", "close_strength", "up_with_volume",
+                      "bull_alignment", "ret_5d_pos", "ma5_above_ma20", "vol_z_score_pos"],
+            lookback_days=FEEDBACK_LOOKBACK_DAYS,
+            target="is_strong_up",
+        )
+        total = 0.0
+        weights = {}
+        for f, auc in auc_map.items():
+            w = max(0.0, (auc - 0.5) * 2.0)  # 0.5 -> 0, 1.0 -> 1.0
+            weights[f] = w
+            total += w
+        if total < 0.5 or all(w < 0.05 for w in weights.values()):
+            return None
+        max_w = max(weights.values()) if weights else 1.0
+        if max_w < 1e-6:
+            return None
+        return {f: w / max_w for f, w in weights.items()}
+    except Exception:
+        return None
+
+
+# V2 评分使用的所有特征名 (用于 feedback_store 写入和 AUC 计算)
+FEATURE_NAMES = [
+    "intraday_strength", "close_strength", "up_with_volume",
+    "bull_alignment", "ret_5d_pos", "ma5_above_ma20", "vol_z_score_pos",
+]
+
+
+def _save_feedback_snapshot(df: pl.DataFrame, target_dates: list) -> None:
+    """保存预测时的特征值快照到 feedback_store (V2 自动进化)
+
+    Args:
+        df: 已计算强势特征的完整 DataFrame
+        target_dates: 目标日期列表
+    """
+    if not SAVE_FEEDBACK_ON_PREDICT:
+        return
+    try:
+        from sandbox.experiments.species_feedback_store import (
+            _ensure_feedback_dir, _feedback_path, _load_existing_feedback
+        )
+        from core.path_guard import PathGuard
+
+        snapshot_cols = ["date", "symbol"] + FEATURE_NAMES
+        available_cols = [c for c in snapshot_cols if c in df.columns]
+        snapshot = df.filter(pl.col("date").is_in(target_dates)).select(available_cols)
+
+        if snapshot.is_empty():
+            return
+
+        _ensure_feedback_dir()
+        path = _feedback_path(SOURCE)
+
+        existing = _load_existing_feedback(SOURCE)
+        if existing.is_empty():
+            merged = snapshot.with_columns(pl.lit(SOURCE).alias("species"))
+        else:
+            new_keys = snapshot.select(["date", "symbol"]).unique()
+            existing = existing.join(new_keys, on=["date", "symbol"], how="anti")
+            for c in snapshot.columns:
+                if c not in existing.columns:
+                    existing = existing.with_columns(pl.lit(None).cast(snapshot[c].dtype).alias(c))
+            for c in existing.columns:
+                if c not in snapshot.columns and c not in ["date", "symbol"]:
+                    snapshot = snapshot.with_columns(pl.lit(None).cast(existing[c].dtype).alias(c))
+            snapshot = snapshot.with_columns(pl.lit(SOURCE).alias("species"))
+            all_cols = list(dict.fromkeys(existing.columns + snapshot.columns))
+            existing = existing.select([c for c in all_cols if c in existing.columns])
+            snapshot = snapshot.select([c for c in all_cols if c in snapshot.columns])
+            merged = pl.concat([existing, snapshot], how="diagonal_relaxed")
+
+        PathGuard.write_parquet(merged, path)
+    except Exception:
+        pass
+
+
 # ============== IC + Alpha 评分 ==============
 
 def compute_ic_alpha_weights(ic_map: dict, alpha: float) -> dict:
@@ -965,7 +1473,11 @@ def compute_ic_alpha_weights(ic_map: dict, alpha: float) -> dict:
 
 def compute_alpha_score(events_df: pl.DataFrame, weight_map: dict,
                         min_n: int, lam: float) -> pl.DataFrame:
-    """Alpha 评分: alpha_score = Σ(weight), alpha_boosted = alpha_score × (1 + λ × log2(n))"""
+    """Alpha 评分: alpha_score = Σ(weight × log1p(|intensity|)), alpha_boosted = alpha_score × (1 + λ × log2(n))
+
+    2026-07-27 修复: 加入 intensity 作为权重乘数, 避免相同事件集合的股票 score 完全相同.
+    intensity 经 log1p 变换压缩极端值, null 时用 1.0 (即不改变权重).
+    """
     schema = {"date": pl.Date, "code": pl.Utf8, "alpha_score": pl.Float64,
               "alpha_boosted": pl.Float64, "n_events": pl.Int32}
     if not weight_map or events_df.is_empty():
@@ -984,8 +1496,20 @@ def compute_alpha_score(events_df: pl.DataFrame, weight_map: dict,
     if contrib.is_empty():
         return pl.DataFrame(schema=schema)
 
+    # intensity 加权: weight × log1p(|intensity|), null 用 1.0
+    if "intensity" in contrib.columns:
+        contrib = contrib.with_columns(
+            pl.col("intensity").abs().fill_null(1.0).log1p().alias("intensity_weight")
+        )
+        contrib = contrib.with_columns(
+            (pl.col("_weight") * pl.col("intensity_weight")).alias("weighted_score")
+        )
+        agg_expr = pl.col("weighted_score").sum().alias("alpha_score")
+    else:
+        agg_expr = pl.col("_weight").sum().alias("alpha_score")
+
     alpha = contrib.group_by(["date", "code"]).agg(
-        pl.col("_weight").sum().alias("alpha_score"),
+        agg_expr,
         pl.len().alias("n_events"),
     )
 
@@ -1099,13 +1623,16 @@ def compute_hs300_vol_20_batch(target_dates: list) -> dict:
 # ============== 核心预测逻辑 ==============
 
 def _score_events_for_dates(events: pl.DataFrame, prod_ic: dict,
-                             target_dates: list) -> pl.DataFrame:
-    """对给定事件应用生产 IC + alpha 评分 + TOP-N 选择
+                             target_dates: list,
+                             strong_df: Optional[pl.DataFrame] = None) -> pl.DataFrame:
+    """对给定事件应用生产 IC + alpha 评分 + TOP-N 选择 (V2 支持强势特征混合)
 
     Args:
         events: 长表 [date, code, event_name, intensity]
         prod_ic: 生产 IC dict {event_name: fused_ic}
         target_dates: 需要评分的日期列表
+        strong_df: (V2 可选) 包含强势特征 z-score 的 DataFrame, 至少有 [date, symbol, strong_score]
+                    传入时启用强势评分混合
 
     Returns:
         DataFrame [date, symbol, final_score]
@@ -1113,21 +1640,43 @@ def _score_events_for_dates(events: pl.DataFrame, prod_ic: dict,
     if events.is_empty():
         return pl.DataFrame()
 
+    # V2: 事件筛选 (仅启动型)
+    if USE_STARTUP_FILTER:
+        events = _filter_startup_events(events)
+        if events.is_empty():
+            return pl.DataFrame()
+
     # 过滤到目标日期
     events = events.filter(pl.col("date").is_in(target_dates))
     if events.is_empty():
         return pl.DataFrame()
 
-    # IC 排序, 取 top-K
-    ranked = sorted(prod_ic.keys(), key=lambda e: prod_ic[e], reverse=True)
-    top_k_events = ranked[:K_VALUE]
+    # IC 排序, 取 top-K (按 |IC| 降序, 同时包含正/负 IC 事件)
+    # 2026-07-26 改进: 负 IC 事件作为惩罚项 (类似 vtype V3 的 neg_penalty)
+    if USE_NEG_PENALTY:
+        # 按 |IC| 降序排序, 取 top-K (混合正负)
+        ranked = sorted(prod_ic.keys(), key=lambda e: abs(prod_ic[e]), reverse=True)
+        top_k_events = ranked[:K_VALUE]
+    else:
+        # 旧行为: 按 IC 降序, 取 top-K (仅正 IC)
+        ranked = sorted(prod_ic.keys(), key=lambda e: prod_ic[e], reverse=True)
+        top_k_events = ranked[:K_VALUE]
 
-    # IC^alpha 权重 (仅 top-K 中正 IC 事件)
+    # V2: 进一步过滤 top_k_events 为启动型事件 (避免选到超卖反弹事件)
+    if USE_STARTUP_FILTER:
+        top_k_events = [e for e in top_k_events if _is_startup_event(e)]
+        if not top_k_events:
+            return pl.DataFrame()
+
+    # IC^alpha 权重 (正 IC 事件为正权重, 负 IC 事件为惩罚)
     weight_map = {}
     for e in top_k_events:
         ic_val = prod_ic.get(e, 0)
         if ic_val > 0:
             weight_map[e] = ic_val ** ALPHA_VALUE
+        elif ic_val < 0 and USE_NEG_PENALTY:
+            # 负 IC 事件作为惩罚 (减分), 系数为 NEG_PENALTY_SCALE
+            weight_map[e] = -abs(ic_val) ** ALPHA_VALUE * NEG_PENALTY_SCALE
 
     if not weight_map:
         return pl.DataFrame()
@@ -1137,11 +1686,67 @@ def _score_events_for_dates(events: pl.DataFrame, prod_ic: dict,
     if alpha_df.is_empty():
         return pl.DataFrame()
 
+    # V2: 强势特征评分混合
+    # final_score = alpha_boosted * (1 - mixing) + strong_score_normalized * mixing
+    if USE_STRONG_SCORING and strong_df is not None and not strong_df.is_empty():
+        # 把 strong_df 中的 strong_score 按日 cross-sectional 标准化 (z-score) 后再混合
+        # 这样可以与 alpha_boosted (量级差异大) 在统一尺度上比较
+        strong_subset = strong_df.select(["date", "symbol", "strong_score"]).rename({"symbol": "code"})
+        # 计算每日 z-score, 转为 0-1 区间 (sigmoid-like, 但简单用 (z+3)/6 clip)
+        strong_subset = strong_subset.with_columns(
+            ((pl.col("strong_score") - pl.col("strong_score").mean().over("date")) /
+             (pl.col("strong_score").std().over("date") + 1e-6))
+            .cast(pl.Float32).alias("strong_z")
+        )
+        # clip 到 [-3, 3] 再映射到 [0, 1]
+        strong_subset = strong_subset.with_columns(
+            (((pl.col("strong_z").clip(-3.0, 3.0) + 3.0) / 6.0))
+            .cast(pl.Float32).alias("strong_norm")
+        )
+
+        # 与 alpha_df join (按 date+code)
+        alpha_df = alpha_df.join(
+            strong_subset.select(["date", "code", "strong_norm"]),
+            on=["date", "code"], how="left"
+        ).with_columns(
+            pl.col("strong_norm").fill_null(0.5)  # 缺失时用 0.5 (中性)
+        )
+
+        # 混合: final_score = alpha_boosted * (1 - mixing) + strong_norm * scale * mixing
+        # scale 用于让 strong_norm (0-1) 与 alpha_boosted (0.5~2 量级) 可比较
+        # 这里用 alpha_boosted 的均值作为 scale
+        alpha_df = alpha_df.with_columns(
+            ((pl.col("alpha_boosted") * (1.0 - STRONG_MIXING)) +
+             (pl.col("strong_norm") * pl.col("alpha_boosted").mean().over("date") * STRONG_MIXING))
+            .cast(pl.Float64).alias("final_score")
+        )
+    else:
+        # V1 行为: 直接用 alpha_boosted
+        alpha_df = alpha_df.with_columns(
+            pl.col("alpha_boosted").cast(pl.Float64).alias("final_score")
+        )
+
     # 构建 all_pairs (所有 date×code 组合, 用于 join)
     all_pairs = events.select(["date", "code"]).unique()
 
-    # TOP-N 选择
-    topn = select_top_n(alpha_df, all_pairs, TOP_N)
+    # TOP-N 选择 (按 final_score 降序)
+    if alpha_df.is_empty():
+        return pl.DataFrame()
+    alpha_full = all_pairs.join(
+        alpha_df.select(["date", "code", "final_score"]),
+        on=["date", "code"], how="left"
+    ).fill_null(0)
+    candidates = alpha_full.filter(pl.col("final_score") > 0)
+    if candidates.is_empty():
+        return pl.DataFrame()
+    topn = (
+        candidates
+        .sort(["date", "final_score", "code"], descending=[False, True, False])
+        .group_by("date", maintain_order=True)
+        .head(TOP_N)
+        .rename({"code": "symbol"})
+        .select(["date", "symbol", "final_score"])
+    )
     return topn
 
 
@@ -1169,7 +1774,7 @@ def _format_top20(topn_df: pl.DataFrame) -> pl.DataFrame:
 # ============== 单日预测 ==============
 
 def predict_range_v11(date_key: str, n: int = 20) -> Optional[pl.DataFrame]:
-    """Range V1.1 单日预测
+    """Range V1.1 V2 单日预测 — 寻找启动型强势股
 
     Args:
         date_key: 8位日期字符串 (如 "20260702")
@@ -1179,6 +1784,12 @@ def predict_range_v11(date_key: str, n: int = 20) -> Optional[pl.DataFrame]:
         DataFrame [date, symbol, name, rank, score, species_id, source]
         如果无事件或无候选, 返回 None
 
+    V2 改造 (2026-07-27):
+      - 事件筛选: 仅保留启动型事件 (突破/金叉/极高位/上涨加速等)
+      - 强势评分: 加入 7 个强势特征 z-score 加权混合
+      - 自动进化: 从 feedback_store 加载滚动 AUC 权重
+      - 反馈快照: 预测后保存特征值快照, 供后续 AUC 计算
+
     Regime (2026-07-08 修正):
         Regime 过滤已关闭. 无论市场状态如何 (range/down/up) 都正常输出预测.
         用户明确要求: "我从来没有要求输出预测有regime限制, 不管什么市场都要输出."
@@ -1186,6 +1797,24 @@ def predict_range_v11(date_key: str, n: int = 20) -> Optional[pl.DataFrame]:
     target_dt = date(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     # Regime 过滤已关闭 (2026-07-08): 无论 regime 如何都执行预测
+
+    # 同步自动进化参数 (从 species_param_store 加载)
+    params = load_params()
+
+    # V2: 加载动态权重 (自动进化) - 会覆盖模块全局权重变量
+    dyn_weights = _load_dynamic_weights()
+    global W_INTRADAY_STRENGTH, W_CLOSE_STRENGTH, W_UP_WITH_VOLUME
+    global W_BULL_ALIGNMENT, W_RET_5D_POS, W_MA5_ABOVE_MA20, W_VOL_Z_POS
+    if dyn_weights is not None:
+        # 将动态权重按比例缩放到与默认权重相近的尺度
+        # dyn_weights 已归一化 (max=1), 默认权重在 0.4~1.0 之间
+        W_INTRADAY_STRENGTH = 0.4 + 0.6 * dyn_weights.get("intraday_strength", 1.0)
+        W_CLOSE_STRENGTH = 0.4 + 0.6 * dyn_weights.get("close_strength", 0.9)
+        W_UP_WITH_VOLUME = 0.4 + 0.6 * dyn_weights.get("up_with_volume", 0.8)
+        W_BULL_ALIGNMENT = 0.4 + 0.6 * dyn_weights.get("bull_alignment", 0.7)
+        W_RET_5D_POS = 0.4 + 0.6 * dyn_weights.get("ret_5d_pos", 0.6)
+        W_MA5_ABOVE_MA20 = 0.4 + 0.6 * dyn_weights.get("ma5_above_ma20", 0.5)
+        W_VOL_Z_POS = 0.4 + 0.6 * dyn_weights.get("vol_z_score_pos", 0.4)
 
     # 加载 200 天 warmup + target date
     df = load_cs_and_ohlcv(target_dt, target_dt, WARMUP_DAYS)
@@ -1195,9 +1824,18 @@ def predict_range_v11(date_key: str, n: int = 20) -> Optional[pl.DataFrame]:
     # 计算结构特征
     df = compute_structural_features(df)
 
+    # V2: 计算强势启动特征
+    df = compute_startup_features(df)
+
+    # V2: 计算强势 z-score 评分 (在 target date 上)
+    df = compute_strong_zscore(df, [target_dt])
+
     # 计算轨迹特征
     df = compute_trajectory_features(df)
     df = compute_m60_trajectory(df)
+
+    # 排除垃圾股 (<3元) — 在事件生成前过滤
+    df = df.filter(pl.col("close") > 3)
 
     # 生成事件
     tech_events = generate_tech_events(df)
@@ -1221,16 +1859,31 @@ def predict_range_v11(date_key: str, n: int = 20) -> Optional[pl.DataFrame]:
     if events.is_empty():
         return None
 
-    del df
-    gc.collect()
+    # V2: 保存反馈快照 (在删除 df 之前)
+    _save_feedback_snapshot(df, [target_dt])
+
+    # V2: 提取 strong_df (用于评分混合)
+    strong_df = df.filter(pl.col("date") == target_dt).select([
+        "date", "symbol", "strong_score"
+    ]) if "strong_score" in df.columns else None
 
     # 生产 IC
     prod_ic = build_production_ic()
 
-    # 评分
-    topn = _score_events_for_dates(events, prod_ic, [target_dt])
+    # 评分 (V2: 传入 strong_df 启用强势评分混合)
+    topn = _score_events_for_dates(events, prod_ic, [target_dt], strong_df=strong_df)
     if topn.is_empty():
+        del df
+        gc.collect()
         return None
+
+    # DXQR/ZLCC 状态信号加分 (基于日线+60min DXQR/ZLCC 状态变化)
+    from sandbox.experiments.dxqr_zlcc_signals import apply_dxqr_zlcc_signals
+    topn = apply_dxqr_zlcc_signals(topn, df, target_dt, "final_score",
+                                    daily_prefix="", m60_prefix="m60_")
+
+    del df
+    gc.collect()
 
     # 格式化
     result = _format_top20(topn)
@@ -1260,6 +1913,11 @@ def replay_range_v11(start_date: str = None, end_date: str = None,
     Returns:
         DataFrame [date, symbol, name, rank, score, species_id, source]
     """
+    # 同步自动进化参数 (从 species_param_store 加载)
+    params = load_params()
+    print(f"  range_v11 参数: K={K_VALUE}, alpha={ALPHA_VALUE}, "
+          f"min_n={MIN_N_VALUE}, lambda={LAMBDA_VALUE}, top_n={TOP_N}")
+
     # 确定日期范围
     cs_files = _list_parquet_files(date(2022, 1, 1), date(2026, 12, 31), CS_DAILY_DIR)
     all_dates = set()
@@ -1347,8 +2005,15 @@ def replay_range_v11(start_date: str = None, end_date: str = None,
 
         # 计算特征
         df = compute_structural_features(df)
+        # V2: 计算强势启动特征
+        df = compute_startup_features(df)
+        # V2: 计算强势 z-score 评分
+        df = compute_strong_zscore(df, chunk_dates)
         df = compute_trajectory_features(df)
         df = compute_m60_trajectory(df)
+
+        # 排除垃圾股 (<3元) — 在事件生成前过滤
+        df = df.filter(pl.col("close") > 3)
 
         # 生成事件
         tech_events = generate_tech_events(df)
@@ -1369,8 +2034,22 @@ def replay_range_v11(start_date: str = None, end_date: str = None,
             events = events.filter(pl.col("date").is_in(chunk_dates))
 
             if not events.is_empty():
-                topn = _score_events_for_dates(events, prod_ic, chunk_dates)
+                # V2: 保存反馈快照
+                _save_feedback_snapshot(df, chunk_dates)
+
+                # V2: 提取 strong_df (用于评分混合)
+                strong_df = None
+                if "strong_score" in df.columns:
+                    strong_df = df.filter(pl.col("date").is_in(chunk_dates)).select([
+                        "date", "symbol", "strong_score"
+                    ])
+
+                topn = _score_events_for_dates(events, prod_ic, chunk_dates, strong_df=strong_df)
                 if not topn.is_empty():
+                    # DXQR/ZLCC 状态信号加分 (基于日线+60min DXQR/ZLCC 状态变化)
+                    from sandbox.experiments.dxqr_zlcc_signals import apply_dxqr_zlcc_signals
+                    topn = apply_dxqr_zlcc_signals(topn, df, None, "final_score",
+                                                    daily_prefix="", m60_prefix="m60_")
                     all_topn.append(topn)
                     n_days = topn["date"].n_unique()
                     print(f"    事件: {len(events):,}, TOP-20: {len(topn)} 行 ({n_days} 天)")

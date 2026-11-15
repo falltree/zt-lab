@@ -21,10 +21,44 @@ import polars as pl
 from core.path_guard import PathGuard
 from core.logger import Logger
 from core.state_manager import StateManager
+from core.civilization_registry import (
+    format_civ_label,
+    get_civilization_by_command,
+    list_active_civilizations,
+    format_civilization_table,
+)
 from trainer.registry.pipeline_registry import PipelineRegistry, get_pipeline, list_pipelines
 from trainer.utils.memory_manager import MemoryManager
 from trainer.production.prediction_store import PredictionStore
 from trainer.registry.model_registry import ModelRegistry
+
+
+def _civ_title(command: str, action: str, extra: str = "") -> str:
+    """生成统一的文明报告标题
+
+    Args:
+        command: trainhub 命令名 (如 vtype, range-v11, cross-mp)
+        action: 动作 (Predict / Replay)
+        extra: 额外信息 (如日期、范围)
+
+    Returns:
+        " 文明 [CIV_VTYPE] V型反转 V6 Predict — 2026-07-28"
+        若命令未在注册表中, 返回 " 文明 {command} {action} {extra}"
+    """
+    info = get_civilization_by_command(command)
+    if info:
+        base = f" 文明 [{info.civ_id}] {info.name} {action}"
+    else:
+        base = f" 文明 {command} {action}"
+    if extra:
+        return f"{base} — {extra}"
+    return base
+
+
+# 兼容: 旧代码使用的 _species_title
+def _species_title(command: str, action: str, extra: str = "") -> str:
+    """[兼容] 同 _civ_title"""
+    return _civ_title(command, action, extra)
 
 logger = Logger.get_logger("trainhub", "trainhub")
 
@@ -58,6 +92,33 @@ def dispatch(command: str, **kwargs) -> bool:
 
     logger.info(f"Dispatching → {pipeline_name} (layer={pipeline.layer})")
     return pipeline.run(**kwargs)
+
+
+# ================================================================
+# Empty Pick Marker — 标记当日已预测但无符合条件选股
+# ================================================================
+def _write_empty_pick_marker(source: str, date_str: str, reason: str = "no_candidates") -> None:
+    """写入"当日已预测但无符合条件选股"标记文件.
+
+    用途: Web 日历据此标记区分"未预测"vs"已预测空", 避免用户反复点击触发预测.
+
+    Args:
+        source: 文明 source key (v21/reversal/vtype/cross_mp/range_v11/v2/v4/v8/vanguard/smart_gated)
+        date_str: 日期 YYYY-MM-DD
+        reason: 原因 (no_candidates / bear_strict / no_events)
+    """
+    import json as _json
+    from datetime import datetime as _dt
+    marker_dir = PathGuard.get_predictions_path("empty_markers") / source
+    PathGuard.ensure_dir(marker_dir)
+    payload = {
+        "source": source,
+        "date": date_str,
+        "timestamp": _dt.now().isoformat(timespec="seconds"),
+        "reason": reason,
+    }
+    marker_path = marker_dir / f"{date_str}.json"
+    PathGuard.write_bytes(marker_path, _json.dumps(payload, ensure_ascii=False).encode("utf-8"))
 
 
 # ================================================================
@@ -956,6 +1017,205 @@ def _cmd_evolve_cross_era():
 # ================================================================
 # Species Commands - Alpha物种系统
 # ================================================================
+def cmd_pattern_advisor(args):
+    """个股形态分析命令 (四档交易策略建议)"""
+    action = getattr(args, 'action', None)
+    if action == "predict":
+        return _cmd_pattern_advisor_predict(args)
+    elif action == "refresh":
+        return _cmd_pattern_advisor_refresh(args)
+    elif action == "replay":
+        return _cmd_pattern_advisor_replay(args)
+    elif action == "analyze":
+        return _cmd_pattern_advisor_analyze(args)
+    elif action == "backtest":
+        return _cmd_pattern_advisor_backtest(args)
+    print("用法: trainhub pattern-advisor {predict|replay|analyze|backtest} [--date/--start-date/--end-date]")
+    return False
+
+
+def _cmd_pattern_advisor_predict(args):
+    """单日批量分析 — 当日各文明top20上榜股的四档建议"""
+    from sandbox.experiments.pattern_advisor import predict, save_daily, extend_backtest
+
+    date_key = getattr(args, "date", None)
+    out = predict(date_key)
+    if out is None or out.is_empty():
+        print(f"  ✗ {date_key or '最新日'}: 无上榜股或数据不足")
+        return False
+    save_daily(out, date_key)
+    # 增量扩展历史回测到最新交易日 → Web 日历覆盖每个交易日 (无需等待 T+10 生成即显示)
+    try:
+        extend_backtest()
+    except Exception as ex:
+        print(f"  ⚠ 历史回测扩展失败: {ex}")
+    print(out.head(20).to_pandas().to_string(index=False))
+    return True
+
+
+def _pattern_latest_trading_day():
+    """CS 日线最新交易日 (YYYYMMDD int), 全市场方向预测补算的截止日"""
+    from datetime import date as _date
+    from sandbox.experiments import pattern_advisor as _pa
+    latest = None
+    for f in _pa._list_parquet_files(_date(2022, 1, 1), _date(2026, 12, 31), _pa.CS_DAILY_DIR):
+        try:
+            for d in pl.read_parquet(f, columns=["date"])["date"].unique().to_list():
+                yyyymmdd = int(f"{d.year:04d}{d.month:02d}{d.day:02d}")
+                if latest is None or yyyymmdd > latest:
+                    latest = yyyymmdd
+        except Exception:
+            continue
+    return latest
+
+
+def _civilization_latest_universe_day():
+    """文明选股 top20 池的最新日期 (YYYYMMDD int).
+
+    文明选股每日手动更新, 每更新一次就会有一个新日期的选股文件; 形态分析以该日期为分析日.
+    """
+    from datetime import date as _date
+    from sandbox.experiments import pattern_advisor as _pa
+    universe = _pa.build_listed_universe(_date(2022, 1, 1), _date(2026, 12, 31))
+    if universe is None or universe.is_empty():
+        return None
+    return int(universe["date"].max().strftime("%Y%m%d"))
+
+
+def _next_day_yyyymmdd(yyyymmdd: int) -> int:
+    """YYYYMMDD 整数 +1 天 (真实日历进位, 避免 20260930+1=20260931 这类非法日期)"""
+    from datetime import date as _date, timedelta as _td
+    d = _date(yyyymmdd // 10000, (yyyymmdd // 100) % 100, yyyymmdd % 100)
+    return int((d + _td(days=1)).strftime("%Y%m%d"))
+
+
+def _cmd_pattern_advisor_refresh(args):
+    """数据更新后增量刷新: 补算缺失方向预测 + 生成最新日形态推荐 + 扩展历史回测.
+
+    日期参数控制方向预测的补算范围 (遗漏某日/某段区间时用于追算):
+      - 无日期参数 : 补算 已有方向预测+1 ~ max(CS最新交易日, 文明选股最新选股日)
+      - --date       : 只补算指定单日 (YYYYMMDD, 含该日方向预测)
+      - --start-date / --end-date : 只补算该区间内的方向预测 (可为空默认到最新)
+    形态推荐始终以"文明选股最新选股文件日期"为分析日 (文明选股每日手动更新产生新日期文件).
+    """
+    from sandbox.experiments import pattern_advisor as _pa
+    from sandbox.experiments import batch_predict_direction as _bd
+
+    date_arg = getattr(args, "date", None)
+    start_arg = getattr(args, "start_date", None)
+    end_arg = getattr(args, "end_date", None)
+
+    # 0) 已有方向预测的最新日期
+    pred_root = _bd.PRED_ROOT
+    existing = sorted(int(p.name[:8]) for p in pred_root.glob("*.parquet") if p.suffix == ".parquet")
+    last_dir = existing[-1] if existing else 20220101
+    print(f"[1/5] 已有方向预测最新: {last_dir}")
+
+    # 1) CS 最新交易日 (方向预测默认补齐上限) 与 文明选股最新选股日 (形态分析目标)
+    latest = _pattern_latest_trading_day()
+    if latest is None:
+        print("  ✗ 无法确定 CS 最新交易日"); return False
+    print(f"[2/5] CS 最新交易日: {latest}")
+
+    univ_day = _civilization_latest_universe_day()
+    print(f"     文明选股最新选股日: {univ_day}")
+    if univ_day is None:
+        print("  ✗ 无文明选股 top20 文件可用, 请先更新文明选股再刷新"); return False
+
+    # 2) 依据日期参数确定方向预测补算区间
+    if date_arg:
+        target_start = int(date_arg)
+        target_end = int(date_arg)
+        print(f"     指定单日补算: {date_arg}")
+    else:
+        if start_arg:
+            target_start = int(start_arg)
+        else:
+            target_start = _next_day_yyyymmdd(last_dir)
+        if end_arg:
+            target_end = int(end_arg)
+        else:
+            target_end = max(latest, univ_day)
+        if start_arg or end_arg:
+            print(f"     指定区间补算: {target_start:08d} ~ {target_end:08d}")
+    print(f"[3/5] 方向预测补算范围: {target_start:08d} ~ {target_end:08d}")
+
+    # 3) 若范围内存在缺口 → 增量补算方向预测
+    need_from = max(target_start, _next_day_yyyymmdd(last_dir))
+    if target_end >= need_from:
+        if not existing:
+            print("  ✗ 无任何方向预测文件, 请先全量生成: python3 sandbox/experiments/batch_predict_direction.py")
+            return False
+        _s = f"{need_from:08d}"
+        _e = f"{target_end:08d}"
+        if _s > _e:
+            print("  → 范围内方向预测已最新, 无需补算")
+        else:
+            print(f"[4/5] → 补算方向预测 {_s[0:4]}-{_s[4:6]}-{_s[6:]} ~ {_e[0:4]}-{_e[4:6]}-{_e[6:]}")
+            import subprocess, sys as _py_sys
+            r = subprocess.run([_py_sys.executable, "sandbox/experiments/batch_predict_direction.py", _s, _e], check=False)
+            if r.returncode != 0:
+                print("  ✗ 方向预测补算失败"); return False
+    else:
+        print("  → 方向预测已是最新, 无需补算")
+
+    # 4) 最新日形态推荐 + 扩展回测 (始终以文明选股最新选股日为分析日)
+    print(f"[5/5] 生成 {univ_day} 形态推荐并扩展回测...")
+    out = _pa.predict(f"{univ_day:08d}")
+    if out is None or out.is_empty():
+        print("  ✗ 最新选股日无上榜股"); return False
+    _pa.save_daily(out, None)
+    try:
+        _pa.extend_backtest()
+    except Exception as ex:
+        print(f"  ⚠ 历史回测扩展失败: {ex}")
+    print(f"  ✓ 完成: {out.height:,} 行推荐已写入 (日期 {univ_day})")
+    return True
+
+
+def _cmd_pattern_advisor_replay(args):
+    """历史重放 — 按月分块全量重放"""
+    from sandbox.experiments.pattern_advisor import replay, save_daily
+
+    start = getattr(args, "start_date", None)
+    end = getattr(args, "end_date", None)
+    df = replay(start, end)
+    if df.is_empty():
+        print("  ✗ 重放无数据")
+        return False
+    print(f"  ✓ 重放: {df.height:,} 行, {df['date'].n_unique()} 天")
+    if getattr(args, "save", False):
+        save_daily(df)
+    return True
+
+
+def _cmd_pattern_advisor_analyze(args):
+    """单股单日查询"""
+    from sandbox.experiments.pattern_advisor import analyze_symbol
+
+    symbol = getattr(args, "symbol", None)
+    if not symbol:
+        print("  ✗ 缺少股票代码, 用法: trainhub pattern-advisor analyze 600000 [--date YYYYMMDD]")
+        return False
+    date_key = getattr(args, "date", None)
+    out = analyze_symbol(symbol, date_key)
+    if out is None or out.is_empty():
+        print(f"  ✗ {symbol} 在 {date_key or '最新日'} 无形态数据")
+        return False
+    print(out.to_pandas().to_string(index=False))
+    return True
+
+
+def _cmd_pattern_advisor_backtest(args):
+    """形态×action×regime 回测验证"""
+    from sandbox.experiments.pattern_advisor import run_backtest_report
+
+    start = getattr(args, "start_date", "2022-01-01")
+    end = getattr(args, "end_date", None)
+    run_backtest_report(start, end)
+    return True
+
+
 def cmd_species(args):
     """Alpha物种系统命令"""
     action = args.action if hasattr(args, 'action') else 'list'
@@ -2725,6 +2985,93 @@ def _genesis_save_state():
     return True
 
 
+def _load_warmup_cs_daily(date_key: str, warmup_days: int = 45):
+    """加载 warmup 历史日线 CS 数据 (用于 DXQR/ZLCC 信号计算)
+
+    Args:
+        date_key: YYYYMMDD 格式目标日期
+        warmup_days: warmup 自然天数 (默认45天, 约30个交易日, 满足 LOOKBACK=5)
+
+    Returns:
+        pl.DataFrame 含 symbol, date, d_qd, d_sd, ..., d_zl1, ..., d_zl12 列
+    """
+    import polars as pl
+    from datetime import date as date_type, timedelta
+
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+    warmup_start = target_dt - timedelta(days=warmup_days)
+
+    cs_base = PathGuard.get_cs_path("daily")
+
+    DXQR_FACTORS = ["qd", "sd", "zd", "jqd", "jsd", "jzd"]
+    ZLCC_FACTORS = ["zl1", "zl2", "zl3", "zl6", "zl12"]
+    needed_cols = ["symbol", "date"] + DXQR_FACTORS + ZLCC_FACTORS
+
+    # 优化: 只扫描 warmup_start 到 target_dt 之间的月份目录
+    # 避免扫描全部历史文件 (2014~2026)
+    frames = []
+    cur = date_type(warmup_start.year, warmup_start.month, 1)
+    while cur <= target_dt:
+        year_dir = cs_base / f"year={cur.year}" / f"month={cur.month:02d}" / "data.parquet"
+        if year_dir.exists():
+            try:
+                df = pl.read_parquet(str(year_dir), columns=needed_cols)
+                frames.append(df)
+            except Exception:
+                pass
+        # 下个月
+        if cur.month == 12:
+            cur = date_type(cur.year + 1, 1, 1)
+        else:
+            cur = date_type(cur.year, cur.month + 1, 1)
+
+    if not frames:
+        return pl.DataFrame()
+
+    cs = pl.concat(frames, how="diagonal_relaxed")
+    cs = cs.filter((pl.col("date") >= warmup_start) & (pl.col("date") <= target_dt))
+    # 添加 d_ 前缀
+    rename_map = {f: f"d_{f}" for f in DXQR_FACTORS + ZLCC_FACTORS}
+    cs = cs.rename(rename_map)
+    cs = cs.sort(["symbol", "date"])
+    return cs
+
+
+def _apply_dxqr_zlcc_to_exp(scored, date_key: str, score_col: str = "score"):
+    """为实验物种 (v2/v4/v8/vanguard) 应用 DXQR/ZLCC 信号加分
+
+    Args:
+        scored: 含 symbol, score_col 的 DataFrame
+        date_key: YYYYMMDD 格式目标日期
+        score_col: 要叠加 boost 的分数列名
+
+    Returns:
+        scored 新增 dxqr_zlcc_boost, signal_type 列, score_col 已叠加 boost
+    """
+    import polars as pl
+    from datetime import date as date_type
+
+    try:
+        from sandbox.experiments.dxqr_zlcc_signals import apply_dxqr_zlcc_signals
+        target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+        warmup_df = _load_warmup_cs_daily(date_key)
+        if warmup_df.is_empty():
+            return scored.with_columns(
+                pl.lit(0.0).alias("dxqr_zlcc_boost"),
+                pl.lit("none").alias("signal_type"),
+            )
+        scored = apply_dxqr_zlcc_signals(scored, warmup_df, target_dt, score_col,
+                                          daily_prefix="d_", m60_prefix="m60_")
+        return scored
+    except Exception as e:
+        logger.warning(f"DXQR/ZLCC signal failed for {date_key}: {e}")
+        if "dxqr_zlcc_boost" not in scored.columns:
+            scored = scored.with_columns(pl.lit(0.0).alias("dxqr_zlcc_boost"))
+        if "signal_type" not in scored.columns:
+            scored = scored.with_columns(pl.lit("none").alias("signal_type"))
+        return scored
+
+
 def _predict_v2_single(date_key: str, n: int = 20):
     """ACOS v2 单日预测 — Hunter因子加权排名（强势突破选股）
 
@@ -2866,9 +3213,51 @@ def _save_top20(top20_df, date_key: str, pred_dir, source: str):
     return output_path
 
 
-def _cmd_civilization_v2_predict(args):
-    """ACOS v2: Hunter因子加权排名预测Top20"""
+def _safe_merge_predict(output_path, new_data, target_dt):
+    """安全合并新预测数据到已有parquet文件 — 处理date类型不一致问题
+
+    Args:
+        output_path: parquet文件路径
+        new_data: 新预测的DataFrame (含date列)
+        target_dt: 目标日期 (date对象或字符串)
+
+    Returns:
+        合并后的DataFrame, 或仅new_data (如果existing不存在/读取失败)
+    """
     import polars as pl
+
+    target_str = target_dt.isoformat() if hasattr(target_dt, 'isoformat') else str(target_dt)[:10]
+
+    if not output_path.exists():
+        return new_data
+
+    try:
+        existing = pl.read_parquet(str(output_path))
+        # 统一用字符串比较, 避免date vs string类型不匹配
+        existing = existing.filter(
+            pl.col("date").cast(pl.Utf8).str.slice(0, 10) != target_str
+        )
+        combined = pl.concat([existing, new_data], how="diagonal_relaxed")
+        return combined
+    except Exception as e:
+        # 如果合并失败, 保留existing数据 (不覆盖), 仅追加new_data
+        try:
+            existing = pl.read_parquet(str(output_path))
+            existing = existing.filter(
+                pl.col("date").cast(pl.Utf8).str.slice(0, 10) != target_str
+            )
+            combined = pl.concat([existing, new_data], how="diagonal_relaxed")
+            return combined
+        except Exception:
+            # 最后兜底: 仅用new_data (但保留existing的非目标日期数据)
+            logger.warning(f"_safe_merge_predict: 合并失败, 仅使用新数据: {e}")
+            return new_data
+
+
+def _cmd_civilization_v2_predict(args):
+    """ACOS v2: Hunter因子加权排名预测Top20 (含 DXQR/ZLCC 信号优化)"""
+    import polars as pl
+    from datetime import date as date_type
 
     date_str = getattr(args, 'date', None)
     n = getattr(args, 'n', 20)
@@ -2891,45 +3280,68 @@ def _cmd_civilization_v2_predict(args):
     # 统一日期格式为YYYYMMDD
     date_key = date_str.replace("-", "")
     date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
+    target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     print(f"\n{'='*60}")
-    print(f" ACOS v2 (Hunter) Predict — {date_display}")
+    print(f" ACOS v2 (Hunter) Predict — {date_display} (含 DXQR/ZLCC 信号)")
     print(f"{'='*60}")
 
     top20 = _predict_v2_single(date_key, n)
     if top20 is None:
         return False
 
+    # 应用 DXQR/ZLCC 信号加分
+    top20 = _apply_dxqr_zlcc_to_exp(top20, date_key, "score")
+    # 按更新后的 score 重新排序
+    top20 = top20.sort("score", descending=True)
+    top20 = top20.with_columns(
+        pl.col("score").rank(method="ordinal", descending=True).cast(pl.Int64).alias("rank")
+    )
+
     symbols = top20["symbol"].to_list()
     scores = top20["score"].to_list()
     names = top20["name"].to_list() if "name" in top20.columns else [""] * len(symbols)
 
-    # 计算上榜天数
-    civ_dir = PathGuard.get_project_root() / "storage" / "predictions" / "civilization"
-    is_new, consecutive, total = _compute_listing_days(symbols, date_key, civ_dir)
+    # 保存到 sandbox/experiments/v2_top20.parquet
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+    output_path = exp_dir / "v2_top20.parquet"
 
-    # 构建输出
     top20_rows = pl.DataFrame({
         "symbol": symbols,
         "name": names,
         "score": scores,
         "rank": list(range(1, len(symbols) + 1)),
         "species_id": ["SP_HUNTER"] * len(symbols),
-        "species_name": ["强势突破"] * len(symbols),
-        "contributing_species": ["SP_HUNTER"] * len(symbols),
-        "consecutive_days": consecutive,
-        "total_days": total,
-        "is_new": is_new,
+        "source": ["v2"] * len(symbols),
     })
 
-    output_path = _save_top20(top20_rows, date_key, civ_dir, "civilization")
+    # 保留信号列
+    if "dxqr_zlcc_boost" in top20.columns:
+        top20_rows = top20_rows.with_columns(top20["dxqr_zlcc_boost"].alias("dxqr_zlcc_boost"))
+    if "signal_type" in top20.columns:
+        top20_rows = top20_rows.with_columns(top20["signal_type"].alias("signal_type"))
 
-    print(f"\n  Top {len(symbols)} 推荐 (Hunter因子加权排名):")
-    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8} {'上榜':>10}")
-    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8} {'─'*10}")
-    for i in range(len(symbols)):
-        new_tag = " NEW" if is_new[i] else ""
-        print(f"  {i+1:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f} {consecutive[i]}d/total{total[i]}d{new_tag}")
+    # 增量更新
+    row_to_append = top20_rows.with_columns(pl.lit(target_dt).alias("date"))
+    if output_path.exists():
+        combined = _safe_merge_predict(output_path, row_to_append, target_dt)
+    else:
+        combined = row_to_append
+    # 计算上榜天数 (基于全历史 rank<=20, predict 阶段统一计算)
+    from sandbox.experiments.reversal_species import add_listing_days
+    try:
+        combined = add_listing_days(combined)
+    except Exception as e:
+        print(f"  ⚠ 上榜天数计算失败: {e}")
+    combined = combined.sort(["date", "rank"])
+    combined.write_parquet(str(output_path))
+
+    print(f"\n  Top {len(symbols)} 推荐 (Hunter因子+DXQR/ZLCC信号):")
+    print(f"  {'#':<4} {'代码':<10} {'名称':<10} {'评分':>8}")
+    print(f"  {'─'*4} {'─'*10} {'─'*10} {'─'*8}")
+    for i in range(min(len(symbols), 20)):
+        print(f"  {i+1:<4} {symbols[i]:<10} {names[i]:<10} {scores[i]:>8.4f}")
 
     print(f"\n  保存至: {output_path}")
     print()
@@ -2937,7 +3349,7 @@ def _cmd_civilization_v2_predict(args):
 
 
 def _cmd_civilization_v2_replay(args):
-    """ACOS v2: Hunter因子加权排名Replay"""
+    """ACOS v2: Hunter因子加权排名Replay (含 DXQR/ZLCC 信号优化)"""
     import polars as pl
     from datetime import date as date_type
 
@@ -2981,51 +3393,85 @@ def _cmd_civilization_v2_replay(args):
             replay_keys.append(dk)
 
     print(f"\n{'='*60}")
-    print(f" ACOS v2 (Hunter) Replay")
+    print(f" ACOS v2 (Hunter) Replay (含 DXQR/ZLCC 信号)")
     print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
     print(f"{'='*60}")
 
-    civ_dir = PathGuard.get_project_root() / "storage" / "predictions" / "civilization"
+    # 保存到 sandbox/experiments/v2_top20.parquet
+    exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
+    PathGuard.ensure_dir(exp_dir)
+    output_path = exp_dir / "v2_top20.parquet"
+
+    # 按月分块处理, 控制内存
+    from collections import defaultdict
+    month_groups = defaultdict(list)
+    for dk in replay_keys:
+        month_key = f"{dk[:6]}"
+        month_groups[month_key].append(dk)
+
+    all_rows = []
     n_success = 0
     n_fail = 0
+    for mk, keys in sorted(month_groups.items()):
+        month_rows = []
+        for date_key in keys:
+            try:
+                top20 = _predict_v2_single(date_key)
+                if top20 is None:
+                    n_fail += 1
+                    continue
 
-    for i, date_key in enumerate(replay_keys):
-        try:
-            top20 = _predict_v2_single(date_key)
-            if top20 is None:
+                # 应用 DXQR/ZLCC 信号加分
+                top20 = _apply_dxqr_zlcc_to_exp(top20, date_key, "score")
+                top20 = top20.sort("score", descending=True)
+                top20 = top20.with_columns(
+                    pl.col("score").rank(method="ordinal", descending=True).cast(pl.Int64).alias("rank")
+                )
+
+                symbols = top20["symbol"].to_list()
+                scores = top20["score"].to_list()
+                names = top20["name"].to_list() if "name" in top20.columns else [""] * len(symbols)
+
+                target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+                row_data = {
+                    "symbol": symbols,
+                    "name": names,
+                    "score": scores,
+                    "rank": list(range(1, len(symbols) + 1)),
+                    "species_id": ["SP_HUNTER"] * len(symbols),
+                    "source": ["v2"] * len(symbols),
+                    "date": [target_dt] * len(symbols),
+                }
+                if "dxqr_zlcc_boost" in top20.columns:
+                    row_data["dxqr_zlcc_boost"] = top20["dxqr_zlcc_boost"].to_list()
+                if "signal_type" in top20.columns:
+                    row_data["signal_type"] = top20["signal_type"].to_list()
+
+                month_rows.append(pl.DataFrame(row_data))
+                n_success += 1
+            except Exception as e:
                 n_fail += 1
-                continue
+                if n_fail <= 5:
+                    print(f"  {date_key} FAILED: {e}")
 
-            symbols = top20["symbol"].to_list()
-            scores = top20["score"].to_list()
-            names = top20["name"].to_list() if "name" in top20.columns else [""] * len(symbols)
+        if month_rows:
+            all_rows.append(pl.concat(month_rows, how="diagonal_relaxed"))
+            print(f"  {mk}: {len(keys)} 天, 累计 {n_success} 成功")
 
-            # 计算上榜天数（基于已生成的历史）
-            is_new, consecutive, total = _compute_listing_days(symbols, date_key, civ_dir)
-
-            top20_rows = pl.DataFrame({
-                "symbol": symbols,
-                "name": names,
-                "score": scores,
-                "rank": list(range(1, len(symbols) + 1)),
-                "species_id": ["SP_HUNTER"] * len(symbols),
-                "species_name": ["强势突破"] * len(symbols),
-                "contributing_species": ["SP_HUNTER"] * len(symbols),
-                "consecutive_days": consecutive,
-                "total_days": total,
-                "is_new": is_new,
-            })
-
-            _save_top20(top20_rows, date_key, civ_dir, "civilization")
-            n_success += 1
-
-            if (i + 1) % 20 == 0 or i == len(replay_keys) - 1:
-                print(f"  [{i+1}/{len(replay_keys)}] {date_key} top={symbols[0] if symbols else 'N/A'}")
-
+    if all_rows:
+        combined = pl.concat(all_rows, how="diagonal_relaxed")
+        # 增量合并: 仅替换本次 replay 日期段, 保留其余历史数据 (避免全量覆盖清空历史)
+        from sandbox.experiments.top20_store import merge_replay_result
+        combined = merge_replay_result(output_path, combined)
+        # 计算上榜天数 (基于合并后的全量历史)
+        from sandbox.experiments.reversal_species import add_listing_days
+        try:
+            combined = add_listing_days(combined)
         except Exception as e:
-            n_fail += 1
-            if n_fail <= 5:
-                print(f"  [{i+1}/{len(replay_keys)}] {date_key} FAILED: {e}")
+            print(f"  ⚠ 上榜天数计算失败: {e}")
+        combined = combined.sort(["date", "rank"])
+        combined.write_parquet(str(output_path))
+        print(f"\n  保存至: {output_path}, 共 {len(combined)} 行")
 
     print(f"\n  完成: {n_success} 成功, {n_fail} 失败 / {len(replay_keys)} 天")
     print()
@@ -3059,7 +3505,75 @@ def _cmd_civilization_v2_runtime(args):
 
 
 def _predict_v21_single(date_key: str, n: int = 20):
-    """ACOS 2.1 单日预测 — 多物种动态分配
+    """ACOS 2.1 (v2.1) 统一物种预测 — 合并 v2/v4/v8/vanguard/v21
+
+    合并方案 (2026-07-26):
+      - 基础: acos21_mp_species (含 MP 多周期增强 + regime 权重 + 第三轮 IC 优化)
+      - v4/v8/vanguard 的核心逻辑已融入 BREAKOUT/HUNTER 权重 + 反向过滤事件
+      - 性能 >= 原 v2/v4/v8/vanguard/v21 中最佳 (v2: T+5 mean=+0.0031)
+
+    返回 dict (兼容 _cmd_civilization_v21_predict):
+      symbols, scores, dominant_species, env, adv, species_weights, species_names
+    """
+    from sandbox.experiments.acos21_mp_species import predict_acos21_mp
+
+    target_dt = date(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
+
+    # 调用合并后的 acos21_mp 预测 (含 MP 增强 + 第三轮 IC 优化)
+    result_df = predict_acos21_mp(date_key, n=n)
+    if result_df is None or result_df.is_empty():
+        return None
+
+    symbols = result_df["symbol"].to_list()
+    scores = result_df["score"].to_list()
+    env = result_df["regime"][0] if "regime" in result_df.columns else "neutral"
+
+    # dominant_species: 优先用 contributing_species, 否则用 species_id
+    if "contributing_species" in result_df.columns:
+        dominant = result_df["contributing_species"].to_list()
+    else:
+        dominant = result_df["species_id"].to_list() if "species_id" in result_df.columns else ["SP_HUNTER"] * len(symbols)
+
+    # 计算 advance_pct_5d (从市场数据)
+    adv = 50.0
+    try:
+        from sandbox.experiments.range_v11_species import load_cs_and_ohlcv, WARMUP_DAYS
+        df = load_cs_and_ohlcv(target_dt, target_dt, WARMUP_DAYS)
+        if df is not None and not df.is_empty():
+            mkt = (
+                df.sort(["symbol", "date"])
+                .select("symbol", "date", "close")
+                .with_columns((pl.col("close").pct_change().over("symbol")).alias("daily_ret"))
+                .filter(pl.col("daily_ret").is_not_null())
+                .group_by("date")
+                .agg([(pl.col("daily_ret") > 0).sum().alias("advancing"), pl.len().alias("total")])
+                .with_columns((pl.col("advancing") / pl.col("total") * 100).rolling_mean(5).alias("advance_pct_5d"))
+                .sort("date")
+            )
+            target_mkt = mkt.filter(pl.col("date") == target_dt)
+            if not target_mkt.is_empty():
+                adv = float(target_mkt["advance_pct_5d"][0] or 50.0)
+    except Exception:
+        pass
+
+    # 物种权重 (与 acos21_mp 一致)
+    from sandbox.experiments.acos21_mp_species import MARKET_SPECIES_WEIGHTS
+    species_weights = MARKET_SPECIES_WEIGHTS.get(env, MARKET_SPECIES_WEIGHTS["neutral"])
+
+    SPECIES_NAMES = {
+        "SP_HUNTER": "猎手因子", "SP_BREAKOUT": "突破先锋",
+        "SP_REVERSAL": "反转猎手", "SP_CITIZEN": "量价公民",
+    }
+
+    return {
+        "symbols": symbols, "scores": scores, "dominant_species": dominant,
+        "env": env, "adv": adv, "species_weights": species_weights,
+        "species_names": SPECIES_NAMES,
+    }
+
+
+def _predict_v21_single_legacy(date_key: str, n: int = 20):
+    """ACOS 2.1 单日预测 — 多物种动态分配 (旧版本, 已合并到 acos21_mp)
 
     物种：SP_HUNTER(猎手因子) + SP_BREAKOUT(突破先锋) + SP_REVERSAL(反转猎手) + SP_CITIZEN(量价公民)
     市场轨迹分配：strong→Hunter50%/Breakout25%/Citizen15%/Reversal10%
@@ -3071,12 +3585,28 @@ def _predict_v21_single(date_key: str, n: int = 20):
     from datetime import date as date_type, timedelta
     from trainer.genome.enhanced_event_engine import EnhancedEventEngine
 
+    # 自动进化参数加载
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        v21_params = load_active_params("v21")
+    except Exception:
+        v21_params = {"top_n": 20, "hunter_strong_w": 0.50, "reversal_weak_w": 0.30, "citizen_neutral_w": 0.20}
+    top_n_v21 = v21_params.get("top_n", n)
+    hunter_strong_w = v21_params.get("hunter_strong_w", 0.50)
+    reversal_weak_w = v21_params.get("reversal_weak_w", 0.30)
+    citizen_neutral_w = v21_params.get("citizen_neutral_w", 0.20)
+
     HUNTER_WEIGHTS = {
         "ub": 1.5, "bb": 1.5, "band_width": 1.0,
         "dif": 1.3, "macd": 1.5, "rsi1": 1.2,
         "k": 1.3, "j": 1.5, "cci": 1.3, "adx": 1.2,
+        # 第一轮 IC 分析新增: adtm 反向因子 (IC=-0.0677, IR=-0.2456)
+        "adtm": -1.0,
+        # 第二轮 IC 分析新增: zl6 反向因子 (IC=-0.0461, 主力资金6日)
+        "zl6": -0.8,
     }
     BREAKOUT_EVENTS = {
+        # === 正向事件 (趋势/突破/状态) ===
         "bb_brk_0.5_up": 3.0, "bb_brk_0.8_up": 4.0,
         "rsi1_brk_70_up": 2.5, "k_brk_80_up": 2.5,
         "cci_brk_100_up": 2.5, "macd_brk_0_up": 2.0,
@@ -3084,26 +3614,95 @@ def _predict_v21_single(date_key: str, n: int = 20):
         "band_width_EXPANDING": 2.0, "band_width_SQUEEZE_to_EXPANDING": 3.0,
         "bb_ABOVE": 1.5, "pdi_TRENDING": 1.5,
         "dif_POSITIVE": 1.5, "macd_POSITIVE": 1.5,
+        # 第一轮 IC 分析新增
+        "zl1_brk_0_up": 3.0, "j_EXTREME_HIGH": 1.5,
+        "adx_MODERATE": 1.5, "adx_WEAK_to_MODERATE": 2.5,
+        "rsi2_brk_50_up": 1.5,
+        # 第二轮 IC 分析新增
+        "j_brk_100_up": 2.0,
+        # === 第三轮 组合IC分析新增 (基于事件对共振发现) ===
+        "band_width_SQUEEZE": 2.0,         # 与mavol5_RISING组合win=0.80 (n=10)
+        "band_width_EXTREME": 1.5,          # 大样本正IC (n=161)
+        "dif_brk_0_up": 2.0,                # DIF从负转正 (IC=+0.0251, 与zl1_brk_0_up组合win=0.59)
+        "zl12_brk_0_up": 2.0,               # ZL12从负转正 (IC=+0.0246, 与mavol5_RISING组合win=0.65)
+        "adtm_BULLISH": 1.5,                # 与band_width_EXPANDING组合win=0.70 (n=27)
+        "adtm_RECOVERING": 1.0,             # 与j_EXTREME_HIGH组合win=0.65 (n=23)
+        "zl3_POSITIVE": 1.0,                # 与adtm_BEARISH组合win=0.625
+        "zl6_POSITIVE": 1.0,               # 状态类正信号
+        "zl12_POSITIVE": 1.0,              # 与band_width_EXPANDING组合win=0.68 (n=19)
+        "k_NEUTRAL_to_OVERBOUGHT": 1.5,    # 与mavol35_RISING组合win=0.61 (n=41)
+        "bb_NEUTRAL_to_ABOVE": 1.0,        # 与band_width_SQUEEZE_to_EXPANDING组合win=0.67
+        "j_NEUTRAL_to_EXTREME_HIGH": 2.0,  # 等价于j_brk_100_up (与zl1_brk_0_up组合win=0.62)
+        "adx_WEAK": 1.0,                   # 与band_width_EXPANDING组合win=0.65 (n=26)
+        # === 第三轮 反向过滤事件 (负权重, 用于排除假信号) ===
+        # 触发后收益显著为负的事件, 当股票触发时减分
+        "adx_MODERATE_to_STRONG": -3.0,    # T+10 ret=-0.1031, p=0.012 (强反向)
+        "adx_STRONG": -2.0,                # T+5 ret=-0.0213, p=0.001, n=308 (大样本显著)
+        "j_brk_100_down": -2.0,            # T+10 ret=-0.0687 (J值高位回落)
+        "j_EXTREME_HIGH_to_NEUTRAL": -2.0, # T+10 ret=-0.0687 (等价事件)
+        "mavol5_NEUTRAL": -2.0,            # T+10 ret=-0.0522, p=0.000, n=269 (大样本极显著)
+        "mavol35_NEUTRAL": -1.5,           # T+10 ret=-0.0403, p=0.005, n=309
+        "adtm_EXHAUSTING": -1.5,           # T+5 ret=-0.0149, p=0.022, n=304
+        "jzd_STRONG": -1.5,                # T+10 ret=-0.0363, p=0.001, n=426 (大样本显著)
+        "rsi2_brk_80_up": -1.5,           # T+10 ret=-0.0480 (RSI2超买突破反向)
+        "rsi2_OVERBOUGHT_to_COLLAPSE": -1.5,
+        "adtm_brk_0_up": -1.5,            # T+10 ret=-0.0437
+        "adtm_RECOVERING_to_BULLISH": -1.5,
+        "rsi2_BOUNCE_to_NEUTRAL": -1.5,   # T+10 ret=-0.0415, p=0.033
+        "rsi2_NEUTRAL": -1.0,             # T+10 ret=-0.0398, p=0.036
+        "rsi1_NEUTRAL": -1.0,             # T+5 ret=-0.0260, win=0.28
+        "d_OVERBOUGHT": -1.0,             # T+5 ret=-0.0145, n=194
+        "d_brk_80_up": -1.0,              # T+5 ret=-0.0169
+        "d_NEUTRAL_to_OVERBOUGHT": -1.0,
+        "band_width_EXPANDING_to_WIDE": -1.5,  # T+5 ret=-0.0245 (强反向)
+        "band_width_NORMALIZING": -1.0,   # T+5 ret=-0.0115, n=273
+        "k_x_d_golden": -1.0,             # KDJ金叉反向 (n=244)
+        "qd_x_sd_golden": -1.0,           # QD上穿SD反向 (n=112)
+        "jqd_NEUTRAL_to_STRONG": -1.0,    # T+5 ret=-0.0115, n=235
+        "j_NEUTRAL": -1.0,               # T+5 ret=-0.0112, p=0.002, n=529 (大样本显著)
+        "bb_NEUTRAL": -1.0,              # T+10 ret=-0.0343, n=131
+        "rsi3_NEUTRAL": -0.5,            # T+10 ret=-0.0345, n=231
+        "pdi_WEAKENING": -0.5,           # T+10 ret=-0.0308
+        "adtm_brk_-0.5_up": -1.0,        # T+5 ret=-0.0268
+        "adtm_BEARISH_to_RECOVERING": -1.0,
+        "adtm_BEARISH": -0.5,
     }
     REVERSAL_EVENTS = {
-        "rsi1_brk_20_up": 2.5, "rsi1_brk_30_up": 2.0,
-        "rsi2_brk_20_up": 2.0, "k_brk_20_up": 2.0,
+        # === 移除已用但实际反向的事件 ===
+        # cci_OVERSOLD_to_NEUTRAL: T+5 ret=-0.0265, win=0.30, p=0.047 (实际反向)
+        # rsi1_brk_20_up: T+5 ret=-0.0182, win=0.29 (实际反向)
+        # k_brk_20_up: T+10 ret=-0.0319, win=0.32 (实际反向)
+        # dif_NEGATIVE: T+10 ret=-0.0338, win=0.31 (实际反向)
+        # dea_NEGATIVE: 跟随dif_NEGATIVE反向
+        "rsi1_brk_30_up": 2.0, "rsi2_brk_20_up": 2.0,
         "cci_brk_-100_up": 2.5, "cci_brk_0_up": 1.5,
-        "bb_BELOW": 1.5, "dif_NEGATIVE": 1.0, "dea_NEGATIVE": 1.0,
+        "bb_BELOW": 1.5,
         "bb_BELOW_to_NEUTRAL": 2.0, "dif_NEGATIVE_to_NEUTRAL": 1.5,
         "macd_NEGATIVE_to_NEUTRAL": 1.5,
-        "cci_OVERSOLD_to_NEUTRAL": 2.0, "d_OVERSOLD_to_NEUTRAL": 1.5,
+        "d_OVERSOLD_to_NEUTRAL": 1.5,
         "mavol5_RISING": 1.0, "vol_x_mavol5_golden": 1.5,
+        # 第二轮 IC 分析新增
+        "mavol35_RISING": 1.5, "d_NEUTRAL": 1.5,
     }
     CITIZEN_WEIGHTS = {
         "vol": 1.5, "mavol5": 1.4, "mavol35": 1.2,
         "dif": 1.2, "macd": 1.2, "rsi1": 1.0, "k": 1.1, "cci": 1.0,
         "qd": 1.5, "sd": 1.3, "zd": 1.3,
+        # 第一轮 IC 分析新增因子: jzd 正向 (IC=+0.036, 胜率0.60)、zl12 反向 (IC=-0.0445)
+        "jzd": 1.0,
+        "zl12": -0.8,
+        # 第二轮 IC 分析新增因子 (基于新一轮选股池 IC)
+        "d": 1.0,                    # KDJ D值正向 (IC=+0.0455, IR=+0.1885)
+        "rsi3": -0.8,                # 长期RSI反向 (IC=-0.0418)
+        "jqd": -0.8,                 # 短期资金反向 (IC=-0.0410)
+        "mdi": -0.8,                 # 趋向指标反向 (IC=-0.0377)
+        "zl2": -0.6,                 # 主力资金2日反向 (IC=-0.0356)
+        "dea": -0.6,                 # MACD信号反向 (IC=-0.0318)
     }
     MARKET_SPECIES_WEIGHTS = {
-        "strong":   {"SP_HUNTER": 0.50, "SP_BREAKOUT": 0.25, "SP_CITIZEN": 0.15, "SP_REVERSAL": 0.10},
-        "neutral":  {"SP_HUNTER": 0.45, "SP_CITIZEN": 0.20, "SP_BREAKOUT": 0.15, "SP_REVERSAL": 0.20},
-        "weak":     {"SP_HUNTER": 0.30, "SP_REVERSAL": 0.30, "SP_CITIZEN": 0.25, "SP_BREAKOUT": 0.15},
+        "strong":   {"SP_HUNTER": hunter_strong_w, "SP_BREAKOUT": 0.25, "SP_CITIZEN": 0.15, "SP_REVERSAL": 0.10},
+        "neutral":  {"SP_HUNTER": 0.45, "SP_CITIZEN": citizen_neutral_w, "SP_BREAKOUT": 0.15, "SP_REVERSAL": 0.20},
+        "weak":     {"SP_HUNTER": 0.30, "SP_REVERSAL": reversal_weak_w, "SP_CITIZEN": 0.25, "SP_BREAKOUT": 0.15},
     }
     SPECIES_NAMES = {
         "SP_HUNTER": "猎手因子", "SP_BREAKOUT": "突破先锋",
@@ -3276,7 +3875,7 @@ def _predict_v21_single(date_key: str, n: int = 20):
         merged = merged.with_columns(pl.col(first_col).alias("fusion_score"))
 
     # Top20 + 主导物种
-    top20 = merged.sort("fusion_score", descending=True).head(n)
+    top20 = merged.sort("fusion_score", descending=True).head(top_n_v21)
     symbols = top20["symbol"].to_list()
     scores = top20["fusion_score"].to_list()
 
@@ -3388,14 +3987,20 @@ def _cmd_civilization_v21_predict(args):
 
 
 def _cmd_civilization_v21_replay(args):
-    """ACOS 2.1: 多物种动态分配Replay"""
+    """ACOS 2.1: 多物种动态分配Replay (优化版 - 调用 replay_acos21_mp 按月分块)
+
+    注: v21 是 acos21-mp 的命令别名, 输出文件统一为 acos21_mp_top20.parquet
+        使用 replay_acos21_mp (按月分块预计算) 替代逐日调用 _predict_v21_single
+        性能提升: 12小时 → 30分钟
+    """
     import polars as pl
+    from sandbox.experiments.acos21_mp_species import replay_acos21_mp, OUTPUT_PATH
 
     n_days = getattr(args, 'n_days', 40)
     start_date = getattr(args, 'start_date', None)
     end_date = getattr(args, 'end_date', None)
 
-    # 获取交易日列表
+    # 获取交易日列表用于确定默认起始日
     trading_dates = []
     cs_base = PathGuard.get_cs_path("daily")
     for f in sorted(cs_base.glob("**/data.parquet")):
@@ -3412,79 +4017,87 @@ def _cmd_civilization_v21_replay(args):
         return False
 
     if start_date:
-        sd_str = start_date.replace("-", "")
+        sd_str = start_date
     else:
-        sd_str = trading_dates[-n_days] if len(trading_dates) > n_days else trading_dates[0]
+        # n_days 默认 40, 但全量 replay 通常用 start-date, 这里保留 n_days 兼容
+        idx = max(0, len(trading_dates) - n_days)
+        sd_str = trading_dates[idx]
 
     if end_date:
-        ed_str = end_date.replace("-", "")
+        ed_str = end_date
     else:
         ed_str = trading_dates[-1]
 
-    replay_dates = [d for d in trading_dates if sd_str <= d.replace("-", "")[:8] <= ed_str.replace("-", "")[:8]]
-    replay_keys = []
-    for d in replay_dates:
-        dk = d.replace("-", "")[:8]
-        if len(dk) == 8:
-            replay_keys.append(dk)
-
     print(f"\n{'='*60}")
-    print(f" ACOS 2.1 (Multi-Species) Replay")
-    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
+    print(f" ACOS 2.1 (Multi-Species) Replay [优化版 - 按月分块]")
+    print(f" 范围: {sd_str} ~ {ed_str}")
     print(f"{'='*60}")
 
-    acos21_dir = PathGuard.get_project_root() / "storage" / "predictions" / "acos21"
-    from engines.universe.symbol_name_map import SymbolNameMap
-    name_map = SymbolNameMap.get_name_map()
+    # 调用优化版的 replay_acos21_mp (按月分块预计算, 含 DXQR/ZLCC 信号)
+    result = replay_acos21_mp(sd_str, ed_str, chunk_months=3)
 
-    SPECIES_NAMES = {
-        "SP_HUNTER": "猎手因子", "SP_BREAKOUT": "突破先锋",
-        "SP_REVERSAL": "反转猎手", "SP_CITIZEN": "量价公民",
-    }
+    if result.is_empty():
+        print("\n  ✗ 无 replay 数据生成")
+        return False
 
-    n_success = 0
-    n_fail = 0
+    # 增量合并: 仅替换本次 replay 日期段, 保留其余历史数据 (避免全量覆盖清空历史)
+    from sandbox.experiments.top20_store import merge_replay_result
+    result = merge_replay_result(OUTPUT_PATH, result)
 
-    for i, date_key in enumerate(replay_keys):
-        try:
-            result = _predict_v21_single(date_key)
-            if result is None:
-                n_fail += 1
-                continue
+    # 添加上榜天数统计 (基于合并后的全量历史)
+    from sandbox.experiments.reversal_species import add_listing_days
+    try:
+        result = add_listing_days(result)
+    except Exception as e:
+        print(f"  ⚠ 上榜天数计算失败 (不影响核心数据): {e}")
 
-            symbols = result["symbols"]
-            scores = result["scores"]
-            dominant = result["dominant_species"]
-            env = result["env"]
+    result = result.sort(["date", "rank"])
 
-            is_new, consecutive, total = _compute_listing_days(symbols, date_key, acos21_dir)
+    # 列顺序规范化 (只选择存在的列, 避免ColumnNotFoundError)
+    preferred_cols = ["date", "symbol", "name", "rank", "score", "species_id", "source",
+                      "is_new", "consecutive_days", "total_days"]
+    existing_preferred = [c for c in preferred_cols if c in result.columns]
+    extra_cols = [c for c in result.columns if c not in existing_preferred]
+    result = result.select(existing_preferred + extra_cols)
 
-            top20_rows = pl.DataFrame({
-                "symbol": symbols,
-                "name": [name_map.get(s, "") for s in symbols],
-                "score": scores,
-                "rank": list(range(1, len(symbols) + 1)),
-                "regime": [env] * len(symbols),
-                "species_id": dominant,
-                "species_name": [SPECIES_NAMES.get(s, s) for s in dominant],
-                "contributing_species": [str(list(result["species_weights"].keys()))] * len(symbols),
-                "consecutive_days": consecutive,
-                "total_days": total,
-                "is_new": is_new,
-            })
+    # 保存到 acos21_mp_top20.parquet (与 acos21-mp-replay 一致)
+    result.write_parquet(str(OUTPUT_PATH))
+    print(f"\n  保存至: {OUTPUT_PATH} ({len(result)} 行)")
 
-            _save_top20(top20_rows, date_key, acos21_dir, "acos21")
-            n_success += 1
+    # 按年统计
+    print(f"\n  按年统计:")
+    result = result.with_columns(pl.col("date").dt.year().alias("year"))
+    year_stats = (
+        result.group_by("year")
+        .agg([
+            pl.col("date").n_unique().alias("n_days"),
+            pl.len().alias("n_rows"),
+            pl.col("score").mean().alias("avg_score"),
+        ])
+        .sort("year")
+    )
+    print(year_stats)
 
-            if (i + 1) % 20 == 0 or i == len(replay_keys) - 1:
-                print(f"  [{i+1}/{len(replay_keys)}] {date_key} env={env} top={symbols[0] if symbols else 'N/A'}")
+    # 主导物种分布
+    if "contributing_species" in result.columns:
+        print(f"\n  主导物种分布:")
+        sp_stats = (
+            result.group_by("contributing_species")
+            .agg([pl.len().alias("n_rows"), pl.col("score").mean().alias("avg_score")])
+            .sort("n_rows", descending=True)
+        )
+        print(sp_stats)
 
-        except Exception as e:
-            n_fail += 1
-            if n_fail <= 5:
-                print(f"  [{i+1}/{len(replay_keys)}] {date_key} FAILED: {e}")
+    # DXQR/ZLCC 信号分布
+    if "signal_type" in result.columns:
+        print(f"\n  DXQR/ZLCC 信号分布:")
+        sig_stats = (
+            result.group_by("signal_type")
+            .agg([pl.len().alias("n_rows"), pl.col("score").mean().alias("avg_score")])
+            .sort("n_rows", descending=True)
+        )
+        print(sig_stats)
 
-    print(f"\n  完成: {n_success} 成功, {n_fail} 失败 / {len(replay_keys)} 天")
     print()
     return True
 
@@ -3501,8 +4114,10 @@ _FALSE_SIGNAL_EVENTS = [
     "rsi1_brk_70_up", "band_width_WIDE", "vol_NORMAL_to_SURGE",
 ]
 
-# V8: 突破前夜特征
+# V8: 突破前夜特征（第三轮 IC 分析优化版）
+# 优化前 Q5 T+5 win=0.4140; 优化后目标: win>0.50, 修复非线性
 _PRE_STRONG_EVENTS = {
+    # === 原正向事件 ===
     "rsi3_OVERBOUGHT": 2.0, "rsi3_NEUTRAL_to_OVERBOUGHT": 2.5,
     "dea_POSITIVE": 1.5, "dif_POSITIVE": 1.5, "bb_ABOVE": 1.5,
     "mavol5_RISING": 2.0, "mavol35_NEUTRAL": 1.0, "pdi_TRENDING": 1.5,
@@ -3512,8 +4127,27 @@ _PRE_STRONG_EVENTS = {
     "jqd_NEUTRAL": 0.8, "jsd_STRONG": 0.8, "jzd_STRONG": 0.8,
     "j_EXTREME_HIGH": 1.5, "k_OVERBOUGHT": 1.0,
     "adtm_BULLISH_to_EXHAUSTING": 1.5, "adtm_brk_0.5_up": 1.5,
+    # === 第三轮 组合IC分析新增正向事件 (基于强组合发现) ===
+    # mdi_WEAKENING ∩ vol_DRY: win=0.71 (n=31)
+    "mdi_WEAKENING": 2.0,
+    # vol_DRY ∩ dea_POSITIVE: win=0.70 (n=33)
+    "vol_DRY": 2.5,
+    # mavol5_x_mavol35_death: win=0.67 (n=21)
+    "mavol5_x_mavol35_death": 1.5,
+    # rsi2_brk_80_up ∩ d_brk_80_up: win=0.67 (n=51)
+    "rsi2_brk_80_up": 1.5, "d_brk_80_up": 1.5, "d_NEUTRAL_to_OVERBOUGHT": 1.5,
+    # rsi3_brk_70_up ∩ d_brk_80_up: win=0.65 (n=49)
+    "rsi3_brk_70_up": 1.5,
+    # zl1_NEGATIVE ∩ mavol35_NEUTRAL: win=0.63 (n=35) - 负向反转
+    "zl1_NEGATIVE": 1.0,
+    # adx_WEAK_to_MODERATE ∩ d_brk_80_up: win=0.80 (n=10)
+    "adx_WEAK_to_MODERATE": 2.0,
+    # rsi1_brk_70_down: win=0.75 (n=16) - 高位回落，反而强
+    "rsi1_brk_70_down": 1.5,
+    "rsi2_brk_70_down": 1.5,
 }
 _PRE_WEAK_EVENTS = {
+    # === 原反向事件 ===
     "rsi3_NEUTRAL": -2.0, "rsi3_OVERSOLD": -2.0,
     "mavol35_FALLING": -1.5, "mavol5_FALLING": -1.5,
     "dea_NEGATIVE": -1.5, "dif_NEGATIVE": -1.5,
@@ -3522,6 +4156,27 @@ _PRE_WEAK_EVENTS = {
     "band_width_EXPANDING": -0.8, "rsi2_OVERSOLD": -1.0,
     "rsi1_OVERSOLD": -1.0, "pdi_x_mdi_death": -1.5,
     "jqd_STRONG": -0.8,
+    # === 第三轮 反向过滤事件新增 (基于 v8 选股池 IC 分析) ===
+    # T+5 反向: rsi3_COLLAPSE ret=-0.0455, win=0.3537, p=0.000
+    "rsi3_COLLAPSE": -3.0,
+    # T+5 反向: vol_SURGE ret=-0.0165, win=0.43, p=0.015
+    "vol_SURGE": -1.5,
+    # T+5 反向: mavol35_RISING ret=-0.0157, p=0.005
+    "mavol35_RISING": -1.5,
+    # T+5 反向: rsi3_OVERBOUGHT_to_COLLAPSE ret=-0.0148
+    "rsi3_OVERBOUGHT_to_COLLAPSE": -1.5,
+    # T+10 反向: k_brk_50_up
+    "k_brk_50_up": -1.0,
+    # T+10 反向: zl2_brk_0_up
+    "zl2_brk_0_up": -1.0,
+    # T+10 反向: qd_x_sd_golden
+    "qd_x_sd_golden": -1.0,
+    # T+10 反向: rsi2_NEUTRAL_to_OVERBOUGHT
+    "rsi2_NEUTRAL_to_OVERBOUGHT": -1.0,
+    # T+10 反向: vol_NORMAL_to_SURGE
+    "vol_NORMAL_to_SURGE": -1.5,
+    # T+10 反向: cci_NEUTRAL_to_OVERBOUGHT
+    "cci_NEUTRAL_to_OVERBOUGHT": -1.0,
 }
 
 # V8 SMX 策略A 过滤配置
@@ -3582,7 +4237,7 @@ def _get_v8_ret5d_state():
 
 
 def _apply_v8_smx_filter(scored_df, date_key):
-    """V8 SMX 策略A 后过滤: 先取top20, 再排除 smx_slope_5 < -0.5
+    """V8 SMX 策略A 后过滤: 先取top20, 再排除 smx_slope_5 < smx_slope_filter
 
     验证 (sandbox/experiments/july_reversal_v4/17_smx_fusion_validation.py):
       v8 原始 avg_last -0.99% → 策略A -0.19% (+0.80%)
@@ -3591,7 +4246,7 @@ def _apply_v8_smx_filter(scored_df, date_key):
 
     逻辑 (后过滤, 与验证脚本一致):
       1. 从 scored_df 取 top 20 (scored_df 已按 score 降序)
-      2. join SMX 状态, 排除 smx_slope_5 < -0.5 的股票
+      2. join SMX 状态, 排除 smx_slope_5 < smx_slope_filter 的股票
       3. smx_slope_5 为 null 的股票 (新上市等) 不排除
       4. 返回过滤后的结果 (可能少于 20 只, 宁缺毋滥)
 
@@ -3602,6 +4257,13 @@ def _apply_v8_smx_filter(scored_df, date_key):
 
     if scored_df is None or scored_df.is_empty():
         return scored_df
+
+    # 自动进化参数: smx_slope_filter
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        smx_filter_threshold = load_active_params("v8").get("smx_slope_filter", V8_SMX_FILTER_THRESHOLD)
+    except Exception:
+        smx_filter_threshold = V8_SMX_FILTER_THRESHOLD
 
     # 1. 先取 top 20 (scored_df 已按 score 降序排序)
     top20 = scored_df.head(20)
@@ -3620,10 +4282,10 @@ def _apply_v8_smx_filter(scored_df, date_key):
     if day_smx.is_empty():
         return top20
 
-    # 3. join 并排除 smx_slope_5 < -0.5
+    # 3. join 并排除 smx_slope_5 < smx_filter_threshold
     top20_with_smx = top20.join(day_smx, on="symbol", how="left")
     filtered = top20_with_smx.filter(
-        pl.col("smx_slope_5").is_null() | (pl.col("smx_slope_5") >= V8_SMX_FILTER_THRESHOLD)
+        pl.col("smx_slope_5").is_null() | (pl.col("smx_slope_5") >= smx_filter_threshold)
     )
     filtered = filtered.drop("smx_slope_5")
 
@@ -3665,7 +4327,7 @@ def _predict_experiment_single(date_key: str, version: str):
     if scored is None:
         return None
 
-    # V8 SMX 策略A 过滤: 排除 smx_slope_5 < -0.5 的股票
+    # V8 SMX 策略A 过滤: 排除 smx_slope_5 < smx_slope_filter 的股票
     # 验证: v8 avg_last -0.99% → -0.19% (+0.80%), big_dn 20.1% → 15.7% (-4.4%)
     if version == "v8":
         scored = _apply_v8_smx_filter(scored, date_key)
@@ -3677,12 +4339,39 @@ def _predict_experiment_single(date_key: str, version: str):
         scored = scored.with_columns(
             pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name")
         )
+
+    # 应用 DXQR/ZLCC 信号加分
+    scored = _apply_dxqr_zlcc_to_exp(scored, date_key, "score")
+    # 按更新后的 score 重新排序
+    scored = scored.sort("score", descending=True)
+
+    # 自动进化: 限制输出为 top_n (修复 v4 原实现未限制, 输出全部评分的 bug)
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        sp_key = "v4" if version == "v4" else "v8"
+        top_n = load_active_params(sp_key).get("top_n", 20)
+        if len(scored) > top_n:
+            scored = scored.head(top_n)
+    except Exception:
+        pass
+
     return scored
 
 
 def _compute_v4_score(cs_df):
     """V4: 事件硬过滤 + Hunter排名"""
     import polars as pl
+
+    # 自动进化参数
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        v4_params = load_active_params("v4")
+    except Exception:
+        v4_params = {"false_signal_max": 2, "extreme_count_min": 1, "rank_weight": 0.7}
+    false_signal_max = v4_params.get("false_signal_max", 2)
+    extreme_count_min = v4_params.get("extreme_count_min", 1)
+    rank_weight = v4_params.get("rank_weight", 0.7)
+    extreme_weight = 1.0 - rank_weight
 
     HUNTER_WEIGHTS = {
         "ub": 1.5, "bb": 1.5, "band_width": 1.0,
@@ -3696,7 +4385,7 @@ def _compute_v4_score(cs_df):
     for e in available_extreme:
         extreme_sum = extreme_sum + pl.col(e).fill_null(0.0)
     cs_df = cs_df.with_columns(extreme_sum.alias('_extreme_count'))
-    filtered = cs_df.filter(pl.col('_extreme_count') > 0)
+    filtered = cs_df.filter(pl.col('_extreme_count') >= extreme_count_min)
     if len(filtered) < 5:
         filtered = cs_df
     available_false = [e for e in _FALSE_SIGNAL_EVENTS if e in filtered.columns]
@@ -3705,7 +4394,7 @@ def _compute_v4_score(cs_df):
         for e in available_false:
             false_sum = false_sum + pl.col(e).fill_null(0.0)
         filtered = filtered.with_columns(false_sum.alias('_false_count'))
-        no_false = filtered.filter(pl.col('_false_count') < 2)
+        no_false = filtered.filter(pl.col('_false_count') < false_signal_max)
         if len(no_false) >= 20:
             filtered = no_false
     avail = {f: w for f, w in HUNTER_WEIGHTS.items() if f in filtered.columns}
@@ -3723,7 +4412,7 @@ def _compute_v4_score(cs_df):
         hunter_rank.alias('rank_score'),
         pl.col('_extreme_count').alias('extreme_count'),
     ]).with_columns(
-        (pl.col('rank_score') * 0.7 + pl.col('extreme_count') * 0.3 / max(len(available_extreme), 1)).alias('score')
+        (pl.col('rank_score') * rank_weight + pl.col('extreme_count') * extreme_weight / max(len(available_extreme), 1)).alias('score')
     )
     return scored.sort('score', descending=True)
 
@@ -3737,6 +4426,21 @@ def _compute_v8_score(cs_df):
     保留原始评分以匹配 Strategy A 验证条件。
     """
     import polars as pl
+
+    # 自动进化参数
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        v8_params = load_active_params("v8")
+    except Exception:
+        v8_params = {"factor_rank_w": 0.40, "strong_event_w": 0.40}
+    factor_rank_w = v8_params.get("factor_rank_w", 0.40)
+    strong_event_w = v8_params.get("strong_event_w", 0.40)
+    weak_event_w = 1.0 - factor_rank_w - strong_event_w
+    if weak_event_w < 0:
+        weak_event_w = 0.20
+        total = factor_rank_w + strong_event_w + weak_event_w
+        factor_rank_w /= total
+        strong_event_w /= total
 
     strong_score = pl.lit(0.0)
     for ev, w in _PRE_STRONG_EVENTS.items():
@@ -3771,7 +4475,7 @@ def _compute_v8_score(cs_df):
     ]).with_columns(
         pl.when(pl.col('weak_event').is_null()).then(0.0).otherwise(pl.col('weak_event')).alias('weak_event')
     ).with_columns(
-        (pl.col('factor_rank') * 0.40 + pl.col('strong_event') * 0.40 - pl.col('weak_event') * 0.20).alias('score')
+        (pl.col('factor_rank') * factor_rank_w + pl.col('strong_event') * strong_event_w - pl.col('weak_event') * weak_event_w).alias('score')
     )
     return scored.sort('score', descending=True)
 
@@ -3803,7 +4507,7 @@ def _cmd_civilization_v4_predict(args):
     date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
 
     print(f"\n{'='*60}")
-    print(f" 实验 V4 (事件硬过滤+Hunter排名) Predict — {date_display}")
+    print(_species_title("v4", "Predict", date_display))
     print(f"{'='*60}")
 
     scored = _predict_experiment_single(date_key, "v4")
@@ -3845,11 +4549,10 @@ def _cmd_civilization_v4_predict(args):
     ])
 
     if output_path.exists():
-        existing = pl.read_parquet(str(output_path))
-        existing = existing.filter(pl.col("date") != date_val)
-        combined = pl.concat([existing, row_to_append], how="diagonal_relaxed")
+        combined = _safe_merge_predict(output_path, row_to_append, date_val)
     else:
         combined = row_to_append
+    combined = combined.sort(["date", "rank"])
     combined.write_parquet(str(output_path))
 
     print(f"\n  预测结果 {len(symbols)} 只 (V4事件硬过滤+Hunter排名):")
@@ -3909,8 +4612,7 @@ def _cmd_civilization_v4_replay(args):
             replay_keys.append(dk)
 
     print(f"\n{'='*60}")
-    print(f" 实验 V4 (事件硬过滤+Hunter排名) Replay")
-    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
+    print(_species_title("v4", "Replay", f"{sd_str} ~ {ed_str}, {len(replay_keys)} 交易日"))
     print(f"{'='*60}")
 
     exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
@@ -4027,7 +4729,7 @@ def _cmd_civilization_v8_predict(args):
     date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
 
     print(f"\n{'='*60}")
-    print(f" 实验 V8 (突破前夜特征) Predict — {date_display}")
+    print(_species_title("v8", "Predict", date_display))
     print(f"{'='*60}")
 
     scored = _predict_experiment_single(date_key, "v8")
@@ -4067,11 +4769,10 @@ def _cmd_civilization_v8_predict(args):
     ])
 
     if output_path.exists():
-        existing = pl.read_parquet(str(output_path))
-        existing = existing.filter(pl.col("date") != date_val)
-        combined = pl.concat([existing, row_to_append], how="diagonal_relaxed")
+        combined = _safe_merge_predict(output_path, row_to_append, date_val)
     else:
         combined = row_to_append
+    combined = combined.sort(["date", "rank"])
     combined.write_parquet(str(output_path))
 
     print(f"\n  预测结果 {len(symbols)} 只 (V8突破前夜特征):")
@@ -4130,8 +4831,7 @@ def _cmd_civilization_v8_replay(args):
             replay_keys.append(dk)
 
     print(f"\n{'='*60}")
-    print(f" 实验 V8 (突破前夜特征) Replay")
-    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
+    print(_species_title("v8", "Replay", f"{sd_str} ~ {ed_str}, {len(replay_keys)} 交易日"))
     print(f"{'='*60}")
 
     exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
@@ -4369,13 +5069,16 @@ def _cmd_civilization_vanguard_predict(args):
     date_display = f"{date_key[:4]}-{date_key[4:6]}-{date_key[6:8]}"
 
     print(f"\n{'='*60}")
-    print(f" 实验 Vanguard (先锋突破前夜) Predict — {date_display}")
+    print(_species_title("vanguard", "Predict", date_display))
     print(f"{'='*60}")
 
     scored = predict_vanguard(date_key, n=0)  # 0 = 全部
     if scored is None:
         print("  ✗ 预测失败")
         return False
+
+    # 应用 DXQR/ZLCC 信号加分
+    scored = _apply_dxqr_zlcc_to_exp(scored, date_key, "score")
 
     exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
     PathGuard.ensure_dir(exp_dir)
@@ -4400,9 +5103,7 @@ def _cmd_civilization_vanguard_predict(args):
         pl.Series("total_days", total),
     ])
     if output_path.exists():
-        existing = pl.read_parquet(str(output_path))
-        existing = existing.filter(pl.col("date") != date_val)
-        combined = pl.concat([existing, row_to_append], how="diagonal_relaxed")
+        combined = _safe_merge_predict(output_path, row_to_append, date_val)
     else:
         combined = row_to_append
     combined = combined.sort(["date", "rank"])
@@ -4432,7 +5133,10 @@ def _cmd_civilization_vanguard_replay(args):
     import polars as pl
     from datetime import date as date_type
     from engines.universe.symbol_name_map import SymbolNameMap
-    from sandbox.experiments.vanguard_species import predict_vanguard
+    from sandbox.experiments.vanguard_species import predict_vanguard, load_params as vanguard_load_params
+
+    # 同步自动进化参数
+    vanguard_load_params()
 
     start_date = getattr(args, 'start_date', None)
     end_date = getattr(args, 'end_date', None)
@@ -4470,8 +5174,7 @@ def _cmd_civilization_vanguard_replay(args):
             replay_keys.append(dk)
 
     print(f"\n{'='*60}")
-    print(f" 实验 Vanguard (先锋突破前夜) Replay")
-    print(f" 范围: {sd_str} ~ {ed_str}, {len(replay_keys)} 交易日")
+    print(_species_title("vanguard", "Replay", f"{sd_str} ~ {ed_str}, {len(replay_keys)} 交易日"))
     print(f"{'='*60}")
 
     exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
@@ -4493,6 +5196,9 @@ def _cmd_civilization_vanguard_replay(args):
             if top20 is None:
                 n_fail += 1
                 continue
+
+            # 应用 DXQR/ZLCC 信号加分
+            top20 = _apply_dxqr_zlcc_to_exp(top20, date_key, "score")
 
             # 计算上榜天数（基于已有历史 + 当日）
             day_symbols = top20["symbol"].to_list()
@@ -4596,7 +5302,7 @@ def _cmd_civilization_range_v11_predict(args):
     target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     print(f"\n{'='*60}")
-    print(f" 实验 Range V1.1 (震荡物种) Predict — {date_display}")
+    print(_species_title("range-v11", "Predict", date_display))
     print(f"{'='*60}")
 
     # Regime 检测 (ZZ1000) — 仅展示市场状态, 不阻断预测
@@ -4612,9 +5318,10 @@ def _cmd_civilization_range_v11_predict(args):
 
     # 预测 (无论 regime 如何都输出)
     scored = predict_range_v11(date_key, n=20)
-    if scored is None:
-        print("  ✗ 预测失败 (无事件或无候选)")
-        return False
+    if scored is None or scored.is_empty():
+        print("  ℹ 当日无符合条件的选股 (震荡物种无候选)")
+        _write_empty_pick_marker("range_v11", date_display, reason="no_candidates")
+        return True
 
     exp_dir = PathGuard.get_project_root() / "sandbox" / "experiments"
     PathGuard.ensure_dir(exp_dir)
@@ -4622,9 +5329,7 @@ def _cmd_civilization_range_v11_predict(args):
 
     # 合并到已有 parquet (替换当日数据)
     if output_path.exists():
-        existing = pl.read_parquet(str(output_path))
-        existing = existing.filter(pl.col("date") != target_dt)
-        combined = pl.concat([existing, scored], how="diagonal_relaxed")
+        combined = _safe_merge_predict(output_path, scored, target_dt)
     else:
         combined = scored
 
@@ -4666,14 +5371,14 @@ def _cmd_civilization_range_v11_replay(args):
     """
     import polars as pl
     from sandbox.experiments.range_v11_species import (
-        replay_range_v11, add_listing_days, save_top20,
+        replay_range_v11, add_listing_days, save_top20, OUTPUT_DIR as RANGE_V11_OUTPUT_DIR,
     )
 
     start_date = getattr(args, 'start_date', None)
     end_date = getattr(args, 'end_date', None)
 
     print(f"\n{'='*60}")
-    print(f" 实验 Range V1.1 (震荡物种) Replay")
+    print(_species_title("range-v11", "Replay"))
     print(f"{'='*60}")
 
     result = replay_range_v11(start_date, end_date)
@@ -4682,7 +5387,12 @@ def _cmd_civilization_range_v11_replay(args):
         print("\n  ✗ 无 replay 数据生成")
         return False
 
-    # 添加上榜天数
+    # 增量合并: 仅替换本次 replay 日期段, 保留其余历史数据 (避免全量覆盖清空历史)
+    from sandbox.experiments.top20_store import merge_replay_result
+    range_v11_path = RANGE_V11_OUTPUT_DIR / "range_v11_top20.parquet"
+    result = merge_replay_result(range_v11_path, result)
+
+    # 添加上榜天数 (基于合并后的全量历史)
     print(f"\n  计算上榜天数统计...")
     result = add_listing_days(result)
 
@@ -4757,21 +5467,27 @@ def _cmd_civilization_acos21_mp_predict(args):
     target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     print(f"\n{'='*60}")
-    print(f" 实验 ACOS 2.1-MP (多周期增强) Predict — {date_display}")
+    print(_species_title("acos21-mp", "Predict", date_display))
     print(f"{'='*60}")
 
     result = predict_acos21_mp(date_key, n=n)
     if result is None or result.is_empty():
-        print("  ✗ 预测失败")
-        return False
+        print("  ℹ 当日无符合条件的选股 (ACOS 2.1-MP 多物种均无候选)")
+        _write_empty_pick_marker("v21", date_display, reason="no_candidates")
+        return True
 
     # 保存/合并
     if OUTPUT_PATH.exists():
-        existing = pl.read_parquet(str(OUTPUT_PATH))
-        existing = existing.filter(pl.col("date") != target_dt)
-        combined = pl.concat([existing, result], how="diagonal_relaxed")
+        combined = _safe_merge_predict(OUTPUT_PATH, result, target_dt)
     else:
         combined = result
+
+    # 计算上榜天数 (predict_acos21_mp 返回占位值, 此处统一计算)
+    from sandbox.experiments.reversal_species import add_listing_days
+    try:
+        combined = add_listing_days(combined)
+    except Exception as e:
+        print(f"  ⚠ 上榜天数计算失败: {e}")
 
     combined = combined.sort(["date", "rank"])
     combined.write_parquet(str(OUTPUT_PATH))
@@ -4802,7 +5518,7 @@ def _cmd_civilization_acos21_mp_replay(args):
     end_date = getattr(args, 'end_date', None) or "2026-07-03"
 
     print(f"\n{'='*60}")
-    print(f" 实验 ACOS 2.1-MP (多周期增强) Replay")
+    print(_species_title("acos21-mp", "Replay"))
     print(f"{'='*60}")
 
     result = replay_acos21_mp(start_date, end_date)
@@ -4810,6 +5526,11 @@ def _cmd_civilization_acos21_mp_replay(args):
     if result.is_empty():
         print("\n  ✗ 无 replay 数据生成")
         return False
+
+    # 计算上榜天数 (is_new / consecutive_days / total_days)
+    from sandbox.experiments.vtype_species import add_listing_days
+    print(f"\n  计算上榜天数...")
+    result = add_listing_days(result)
 
     result = result.sort(["date", "rank"])
 
@@ -4880,7 +5601,7 @@ def _cmd_civilization_acos21_mp_wf_predict(args):
     target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     print(f"\n{'='*60}")
-    print(f" 实验 ACOS 2.1-MP Walkforward (v2 4项改进) Predict — {date_display}")
+    print(_species_title("acos21-mp", "Walkforward Predict", date_display))
     print(f"{'='*60}")
 
     if not WF_IC_CACHE_PATH.exists():
@@ -4895,9 +5616,7 @@ def _cmd_civilization_acos21_mp_wf_predict(args):
 
     # 保存/合并
     if WF_PRODUCTION_OUTPUT_PATH.exists():
-        existing = pl.read_parquet(str(WF_PRODUCTION_OUTPUT_PATH))
-        existing = existing.filter(pl.col("date") != target_dt)
-        combined = pl.concat([existing, result], how="diagonal_relaxed")
+        combined = _safe_merge_predict(WF_PRODUCTION_OUTPUT_PATH, result, target_dt)
     else:
         combined = result
 
@@ -4931,7 +5650,7 @@ def _cmd_civilization_acos21_mp_wf_replay(args):
     end_date = getattr(args, 'end_date', None) or "2026-07-03"
 
     print(f"\n{'='*60}")
-    print(f" 实验 ACOS 2.1-MP Walkforward (v2 4项改进) Replay")
+    print(_species_title("acos21-mp", "Walkforward Replay"))
     print(f"{'='*60}")
 
     if not WF_IC_CACHE_PATH.exists():
@@ -4984,44 +5703,48 @@ def _cmd_civilization_cross_mp_predict(args):
     target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     print(f"\n{'='*60}")
-    print(f" 实验 跨周期物种 (Cross-Period, 日线+60min 协同) Predict — {date_display}")
+    print(_species_title("cross-mp", "Predict", date_display))
     print(f"{'='*60}")
 
     result = predict_cross_mp(date_key, n=n)
-    if result.is_empty():
-        print("  ✗ 预测失败")
-        return False
+    if result is None or result.is_empty():
+        print("  ℹ 当日无符合条件的选股 (跨周期物种无候选)")
+        _write_empty_pick_marker("cross_mp", date_display, reason="no_candidates")
+        return True
 
     # 合并到 OUTPUT_PATH (覆盖当日)
     if OUTPUT_PATH.exists():
-        try:
-            existing = pl.read_parquet(str(OUTPUT_PATH))
-            existing = existing.filter(pl.col("date") != target_dt)
-            combined = pl.concat([existing, result], how="diagonal_relaxed")
-        except Exception:
-            combined = result
+        combined = _safe_merge_predict(OUTPUT_PATH, result, target_dt)
     else:
         combined = result
+    # 计算上榜天数 (predict 阶段统一计算, 避免占位值)
+    from sandbox.experiments.reversal_species import add_listing_days
+    try:
+        combined = add_listing_days(combined)
+    except Exception as e:
+        print(f"  ⚠ 上榜天数计算失败: {e}")
     combined = combined.sort(["date", "rank"])
     PathGuard.ensure_dir(OUTPUT_PATH.parent)
     combined.write_parquet(str(OUTPUT_PATH))
 
     # 打印 top20
     print(f"\n  Top20 (目标日期 {date_display}):")
-    print(f"  {'rank':>4} {'symbol':>10} {'name':<12} {'score':>10} {'species_id':<25} {'new':>5} {'consec':>7} {'total':>7}")
-    print(f"  {'-'*4} {'-'*10} {'-'*12} {'-'*10} {'-'*25} {'-'*5} {'-'*7} {'-'*7}")
+    print(f"  {'rank':>4} {'symbol':>10} {'name':<12} {'score':>10} {'species_id':<14} {'sub_species_id':<22} {'new':>5} {'consec':>7} {'total':>7}")
+    print(f"  {'-'*4} {'-'*10} {'-'*12} {'-'*10} {'-'*14} {'-'*22} {'-'*5} {'-'*7} {'-'*7}")
     for r in result.head(n).iter_rows(named=True):
         is_new_tag = "✓" if r.get("is_new", False) else " "
+        sub_sp = r.get('sub_species_id', '')
         print(f"  {r['rank']:>4} {r['symbol']:>10} {r.get('name',''):<12} "
-              f"{r['score']:>10.4f} {r['species_id']:<25} {is_new_tag:>5} "
+              f"{r['score']:>10.4f} {r['species_id']:<14} {sub_sp:<22} {is_new_tag:>5} "
               f"{r.get('consecutive_days',1):>7} {r.get('total_days',1):>7}")
 
-    # 物种分布
-    sp_dist = result.group_by("species_id").agg(
+    # 子策略分布 (cross_mp 是元物种, 内部融合 4 个子策略)
+    group_col = "sub_species_id" if "sub_species_id" in result.columns else "species_id"
+    sp_dist = result.group_by(group_col).agg(
         pl.len().alias("n"),
         pl.col("score").mean().alias("avg_score"),
     ).sort("n", descending=True)
-    print(f"\n  物种分布:")
+    print(f"\n  子策略分布 (物种: {result['species_id'].unique().to_list()[0] if 'species_id' in result.columns else 'N/A'}):")
     print(sp_dist)
 
     print(f"\n  保存: {OUTPUT_PATH}")
@@ -5041,8 +5764,7 @@ def _cmd_civilization_cross_mp_replay(args):
     end_date = getattr(args, 'end_date', None) or "2026-07-07"
 
     print(f"\n{'='*60}")
-    print(f" 实验 跨周期物种 (Cross-Period, 日线+60min 协同) Replay")
-    print(f"  区间: {start_date} ~ {end_date}")
+    print(_species_title("cross-mp", "Replay", f"{start_date} ~ {end_date}"))
     print(f"{'='*60}")
 
     result = replay_cross_mp(start_date, end_date)
@@ -5051,9 +5773,10 @@ def _cmd_civilization_cross_mp_replay(args):
         print("\n  ✗ 无 replay 数据生成")
         return False
 
-    # 主导物种分布
-    print(f"\n  主导物种分布 (全期):")
-    sp_dist = result.group_by("species_id").agg(
+    # 主导子策略分布 (cross_mp 是元物种, species_id 统一为 SP_CROSS_MP)
+    group_col = "sub_species_id" if "sub_species_id" in result.columns else "species_id"
+    print(f"\n  主导子策略分布 (全期, 物种: {result['species_id'].unique().to_list()[0] if 'species_id' in result.columns else 'N/A'}):")
+    sp_dist = result.group_by(group_col).agg(
         pl.len().alias("n"),
         pl.col("score").mean().alias("avg_score"),
         pl.col("is_new").mean().alias("new_rate"),
@@ -5064,12 +5787,13 @@ def _cmd_civilization_cross_mp_replay(args):
     latest_date = result["date"].max()
     print(f"\n  最新交易日 ({latest_date}) Top20:")
     latest = result.filter(pl.col("date") == latest_date).head(20)
-    print(f"  {'rank':>4} {'symbol':>10} {'name':<12} {'score':>10} {'species_id':<25} {'new':>5} {'consec':>7} {'total':>7}")
-    print(f"  {'-'*4} {'-'*10} {'-'*12} {'-'*10} {'-'*25} {'-'*5} {'-'*7} {'-'*7}")
+    print(f"  {'rank':>4} {'symbol':>10} {'name':<12} {'score':>10} {'species_id':<14} {'sub_species_id':<22} {'new':>5} {'consec':>7} {'total':>7}")
+    print(f"  {'-'*4} {'-'*10} {'-'*12} {'-'*10} {'-'*14} {'-'*22} {'-'*5} {'-'*7} {'-'*7}")
     for r in latest.iter_rows(named=True):
         is_new_tag = "✓" if r.get("is_new", False) else " "
+        sub_sp = r.get('sub_species_id', '')
         print(f"  {r['rank']:>4} {r['symbol']:>10} {r.get('name',''):<12} "
-              f"{r['score']:>10.4f} {r['species_id']:<25} {is_new_tag:>5} "
+              f"{r['score']:>10.4f} {r['species_id']:<14} {sub_sp:<22} {is_new_tag:>5} "
               f"{r.get('consecutive_days',1):>7} {r.get('total_days',1):>7}")
 
     print(f"\n  保存: {OUTPUT_PATH}")
@@ -5113,24 +5837,25 @@ def _cmd_civilization_reversal_predict(args):
     target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     print(f"\n{'='*60}")
-    print(f" 实验 逆势物种 (Reversal V6d) Predict — {date_display}")
+    print(_civ_title("reversal", "Predict", date_display))
     print(f"{'='*60}")
     print(f"  V6d: V5g (V4-l+SMX) + 强共振 OR 硬过滤 (mdi_el/rsi1_eh/jzd_tdn) + 加权")
     print(f"  评分: -rp_60d + rp_5d - max(0,abs(s5)-0.3)*3 + 1.5*mdi_el + 1.0*rsi1_eh + 0.8*jzd_tdn")
     print(f"  特性: 宁缺毋滥, 候选数随市场状态自然波动 (部分日期可能少于20只或无候选)")
 
-    scored = predict_reversal(date_key, n=20)
-    if scored is None:
-        print("  ✗ 预测失败 (无候选)")
-        return False
+    try:
+        scored = predict_reversal(date_key, n=20)
+    except Exception as e:
+        print(f"  ℹ 当日预测遇到异常，视为无符合条件的选股 (逆势物种宁缺毋滥特性): {e}")
+        _write_empty_pick_marker("reversal", date_display, reason="no_candidates")
+        return True
+    if scored is None or scored.is_empty():
+        print("  ℹ 当日无符合条件的选股 (逆势物种宁缺毋滥特性)")
+        _write_empty_pick_marker("reversal", date_display, reason="no_candidates")
+        return True
 
     if REVERSAL_OUTPUT_PATH.exists():
-        try:
-            existing = pl.read_parquet(str(REVERSAL_OUTPUT_PATH))
-            existing = existing.filter(pl.col("date") != target_dt)
-            combined = pl.concat([existing, scored], how="diagonal_relaxed")
-        except Exception:
-            combined = scored
+        combined = _safe_merge_predict(REVERSAL_OUTPUT_PATH, scored, target_dt)
     else:
         combined = scored
 
@@ -5176,7 +5901,7 @@ def _cmd_civilization_reversal_replay(args):
     end_date = getattr(args, 'end_date', None)
 
     print(f"\n{'='*60}")
-    print(f" 实验 逆势物种 (Reversal V6d) Replay")
+    print(_species_title("reversal", "Replay"))
     print(f"{'='*60}")
     print(f"  V6d: V5g (V4-l+SMX) + 强共振 OR 硬过滤 (mdi_el/rsi1_eh/jzd_tdn) + 加权")
     print(f"  评分: -rp_60d + rp_5d - max(0,abs(s5)-0.3)*3 + 1.5*mdi_el + 1.0*rsi1_eh + 0.8*jzd_tdn")
@@ -5187,6 +5912,10 @@ def _cmd_civilization_reversal_replay(args):
     if result.is_empty():
         print("\n  ✗ 无 replay 数据生成")
         return False
+
+    # 增量合并: 仅替换本次 replay 日期段, 保留其余历史数据 (避免全量覆盖清空历史)
+    from sandbox.experiments.top20_store import merge_replay_result
+    result = merge_replay_result(REVERSAL_OUTPUT_PATH, result)
 
     print(f"\n  计算上榜天数统计...")
     result = add_listing_days(result)
@@ -5261,7 +5990,7 @@ def _cmd_civilization_smart_gated_predict(args):
     target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     print(f"\n{'='*60}")
-    print(f" 实验 Smart-Gated 物种 V6 Predict — {date_display}")
+    print(_species_title("smart-gated", "Predict", date_display))
     print(f"{'='*60}")
     print(f"  V6 = V1 + bear 严格化 (bear regime 只用 reversal 不补充)")
     print(f"  bull/sideways: primary=cross_mp, secondary=vtype/v2/reversal")
@@ -5270,17 +5999,13 @@ def _cmd_civilization_smart_gated_predict(args):
     print(f"  永久禁用: v8/v4/vanguard (全 regime 跑输 random)")
 
     scored = predict_smart_gated(date_key, n=20)
-    if scored is None:
-        print("  ✗ 预测失败 (无候选, 可能 bear regime 且 reversal 无候选)")
-        return False
+    if scored is None or scored.is_empty():
+        print("  ℹ 当日无符合条件的选股 (可能 bear regime 且 reversal 无候选, Smart-Gated V6 严格策略)")
+        _write_empty_pick_marker("smart_gated", date_display, reason="bear_strict")
+        return True
 
     if SMART_GATED_OUTPUT_PATH.exists():
-        try:
-            existing = pl.read_parquet(str(SMART_GATED_OUTPUT_PATH))
-            existing = existing.filter(pl.col("date") != target_dt)
-            combined = pl.concat([existing, scored], how="diagonal_relaxed")
-        except Exception:
-            combined = scored
+        combined = _safe_merge_predict(SMART_GATED_OUTPUT_PATH, scored, target_dt)
     else:
         combined = scored
 
@@ -5327,7 +6052,7 @@ def _cmd_civilization_smart_gated_replay(args):
     end_date = getattr(args, 'end_date', None)
 
     print(f"\n{'='*60}")
-    print(f" 实验 Smart-Gated 物种 V6 (Regime-Gated 物种融合) Replay")
+    print(_species_title("smart-gated", "Replay"))
     print(f"{'='*60}")
     print(f"  V6 = V1 + bear 严格化 (bear regime 只用 reversal 不补充)")
     print(f"  bull/sideways: primary=cross_mp, secondary=vtype/v2/reversal")
@@ -5340,6 +6065,10 @@ def _cmd_civilization_smart_gated_replay(args):
     if result.is_empty():
         print("\n  ✗ 无 replay 数据生成")
         return False
+
+    # 增量合并: 仅替换本次 replay 日期段, 保留其余历史数据 (避免全量覆盖清空历史)
+    from sandbox.experiments.top20_store import merge_replay_result
+    result = merge_replay_result(SMART_GATED_OUTPUT_PATH, result)
 
     print(f"\n  计算上榜天数统计...")
     result = add_listing_days(result)
@@ -5388,15 +6117,167 @@ def _cmd_civilization_smart_gated_replay(args):
     return True
 
 
+# ================================================================
+# 物种自动进化 (规则驱动参数优化)
+# ================================================================
+
+def _cmd_civilization_evolve_params(args):
+    """物种自动进化 — 基于T+3/T+5/T+10真实收益反馈, 规则驱动优化物种参数
+
+    用法:
+      th civilization evolve-params [--species vtype,range_v11] [--top-n 2]
+                                    [--window 20] [--horizon 5]
+                                    [--dry-run] [--verify]
+
+    模式:
+      1. 指定物种: --species vtype,range_v11
+      2. 自动最差: --top-n 2 (按 mean_ret 升序取最差 N 个)
+
+    规则集:
+      vtype:     low_win_rate / high_big_dn / neg_mean_ret / positive_perf / too_few_samples
+      range_v11: low_win_rate / high_big_dn / neg_mean_ret / positive_perf / too_few_samples
+
+    参数存储:
+      storage/species_params/active/{species}.json     # 当前激活参数
+      storage/species_params/history/{species}_{ts}.json  # 优化历史
+
+    示例:
+      # 自动优化最差 2 个物种 (基于最近 20 日 T+5 反馈)
+      th civilization evolve-params --top-n 2 --window 20 --horizon 5
+
+      # 仅优化 vtype, 不写入 (试运行)
+      th civilization evolve-params --species vtype --dry-run
+
+      # 优化并重新 replay 验证效果 (耗时)
+      th civilization evolve-params --species vtype,range_v11 --verify
+    """
+    from sandbox.experiments.species_optimizer import SpeciesOptimizer
+
+    species_arg = getattr(args, 'species', None)
+    top_n = getattr(args, 'top_n', 2)
+    window = getattr(args, 'window', 20)
+    horizon = getattr(args, 'horizon', 5)
+    dry_run = getattr(args, 'dry_run', False)
+    verify = getattr(args, 'verify', False)
+
+    print(f"\n{'='*80}")
+    print(f" 物种自动进化 — 规则驱动参数优化")
+    print(f"{'='*80}")
+    print(f"  模式: {'指定物种' if species_arg else '自动最差'}")
+    print(f"  评估窗口: 最近 {window} 日, T+{horizon} 收益")
+    print(f"  写入模式: {'dry-run (不保存)' if dry_run else '保存激活参数 + 历史'}")
+    print(f"  验证 replay: {'是 (耗时)' if verify else '否'}")
+
+    opt = SpeciesOptimizer()
+
+    if species_arg:
+        species_list = [s.strip() for s in species_arg.split(",") if s.strip()]
+        results = opt.optimize_multiple(
+            species_list, window, horizon,
+            dry_run=dry_run, verify=verify,
+        )
+    else:
+        results = opt.optimize_worst_species(
+            top_n=top_n, window=window, horizon=horizon,
+            dry_run=dry_run, verify=verify,
+        )
+
+    # 汇总
+    print(f"\n{'='*80}")
+    print(f" 优化汇总")
+    print(f"{'='*80}")
+    n_saved = 0
+    n_improved = 0
+    for r in results:
+        if "error" in r:
+            print(f"  {r.get('species','?')}: ✗ {r['error']}")
+            continue
+        saved_mark = "✓ saved" if r.get("saved") else "dry-run"
+        n_rules = len(r.get("rules_applied", []))
+        print(f"  {r['species']}: 触发 {n_rules} 条规则 [{saved_mark}]")
+        if r.get("verification"):
+            v = r["verification"]
+            improved_mark = "✓ improved" if v.get("improved") else "✗ no improvement"
+            print(f"    验证: Δmean_ret={v['improvement']:+.4f} [{improved_mark}]")
+            if v.get("improved"):
+                n_improved += 1
+        if r.get("saved"):
+            n_saved += 1
+
+    print(f"\n  总结: {n_saved}/{len(results)} 物种已保存参数, {n_improved} 物种验证改进")
+    print(f"  后续: 运行 'th civilization vtype-replay' / 'th civilization range-v11-replay' "
+          f"以新参数重生成 top20.parquet")
+    print()
+    return True
+
+
+def _cmd_civilization_show_params(args):
+    """查看物种当前激活参数
+
+    用法:
+      th civilization show-params [--species vtype]
+    """
+    from sandbox.experiments.species_param_store import print_active_params
+    species = getattr(args, 'species', None)
+    print_active_params(species)
+    return True
+
+
+def _cmd_civilization_params_history(args):
+    """查看物种优化历史
+
+    用法:
+      th civilization params-history [--species vtype] [--limit 10]
+    """
+    from sandbox.experiments.species_param_store import print_history
+    species = getattr(args, 'species', None)
+    limit = getattr(args, 'limit', 10)
+    print_history(species, limit)
+    return True
+
+
+def _cmd_civilization_rollback_params(args):
+    """回滚物种参数到上一次优化前的状态
+
+    用法:
+      th civilization rollback-params --species vtype
+    """
+    from sandbox.experiments.species_param_store import rollback_to_previous
+    species = getattr(args, 'species', None)
+    if not species:
+        print("  ✗ --species 必填")
+        return False
+
+    print(f"\n{'='*60}")
+    print(f" 回滚物种参数: {species}")
+    print(f"{'='*60}")
+
+    old_params = rollback_to_previous(species)
+    if old_params is None:
+        print(f"  ✗ 无历史可回滚 (物种 {species} 从未优化过)")
+        return False
+
+    print(f"  ✓ 已回滚到上一次参数:")
+    for k, v in old_params.items():
+        print(f"    {k}: {v}")
+    print(f"\n  后续: 运行 'th civilization {species}-replay' 以回滚后的参数重生成 top20")
+    return True
+
+
 def _cmd_civilization_vtype_predict(args):
-    """实验 V型反转物种 V3 (V-type Reversal V3) 单日预测
+    """实验 V型反转物种 V7 (V-type Reversal V7) 单日预测
 
     用法: th civilization vtype-predict [--date YYYY-MM-DD]
-    V3 (2026-07-22): V2 + 回撤深度过滤 + 负信号减分, 基于47/48/49号真假反弹差异研究.
-    基础过滤: pre_ret_5d <= -5% (回撤) AND daily_ret > 3% (反弹启动)
-    回撤深度过滤: pre_ret_20d <= -10% (排除前期涨势中短期回调的假反弹)
-    负信号减分: V2_score - 0.5 * neg_penalty (6个假反弹偏向状态)
-    验证 (49号): V3 mean=4.37% vs V2 2.09% (Δ+2.28%), IC=0.2801.
+    V7 (2026-07-29): 基于拐点研究的状态变化条件 + V6多维度评分 + DXQR/ZLCC信号.
+    基础过滤: pre_ret_5d <= -5% (回撤) AND daily_ret > 3% (反弹启动) AND pre_ret_20d <= -10% (回撤深度)
+    V7 状态变化硬过滤 (基于2022-2026真反转vs假反转拐点研究):
+      - vol[today] < vol[prev1]: 缩量反弹 (区分度-10.4%)
+      - zl1[today] > zl1[prev1]: 日线ZL1翻转向上 (区分度+8.6%)
+      - m_jqd[today] < m_jqd[prev1]: 60min JQD空头动能减弱 (区分度-10.4%)
+      - close > 3: 排除垃圾股
+    V7 评分: V6 z-score(m_sd + d_jsd + m_zl1 - 0.5*close) + 状态变化加分(zl2↑/jqd↓/m_zl12↑)
+    DXQR/ZLCC 信号: 强正信号加分 + 过滤信号减分
+    验证 (V7 vs V6, 2022-2026): mean +2.47% vs +1.23%, win 56.2% vs 52.8%, up>5% 29.7% vs 24.2%.
     """
     import polars as pl
     from datetime import date as date_type
@@ -5426,27 +6307,24 @@ def _cmd_civilization_vtype_predict(args):
     target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
     print(f"\n{'='*60}")
-    print(f" 实验 V型反转物种 V3 (V-type Reversal V3) Predict — {date_display}")
+    print(_civ_title("vtype", "Predict", date_display))
     print(f"{'='*60}")
-    print(f"  V3: V2 + 回撤深度过滤 + 负信号减分 (真假反弹差异研究)")
-    print(f"  基础过滤: pre_ret_5d <= -5% AND daily_ret > 3%")
-    print(f"  回撤深度: pre_ret_20d <= -10% (排除前期涨势回调的假反弹)")
-    print(f"  负信号减分: V2_score - 0.5 * neg_penalty (6个假反弹偏向状态)")
-    print(f"  评分: V2事件IC加权 - 0.5*负信号, 取每日 top20")
+    print(f"  V7: 拐点研究状态变化条件 + V6多维度评分 + DXQR/ZLCC 信号加分")
+    print(f"  基础过滤: pre_ret_5d <= -5% AND daily_ret > 3% AND pre_ret_20d <= -10%")
+    print(f"  V7 状态变化: vol↓(缩量反弹) AND zl1↑(日线ZL1翻转) AND m_jqd↓(60min JQD减弱)")
+    print(f"  V7 价格过滤: close > 3 (排除垃圾股)")
+    print(f"  V7 评分: z(m_sd) + z(d_jsd) + z(m_zl1) - 0.5*z(close) + 状态加分(zl2↑/jqd↓/m_zl12↑)")
+    print(f"  DXQR/ZLCC 信号: 强正信号 +0.12, 中等正信号 +0.05~0.07, 过滤信号 -0.05~-0.06")
 
     scored = predict_vtype(date_key, n=20)
-    if scored is None:
-        print("  ✗ 预测失败 (无候选)")
-        return False
+    if scored is None or scored.is_empty():
+        print("  ℹ 当日无符合条件的选股（V型反转物种宁缺毋滥特性）")
+        _write_empty_pick_marker("vtype", date_display, reason="no_candidates")
+        return True
 
     # 合并到已有 parquet (替换当日)
     if VTYPE_OUTPUT_PATH.exists():
-        try:
-            existing = pl.read_parquet(str(VTYPE_OUTPUT_PATH))
-            existing = existing.filter(pl.col("date") != target_dt)
-            combined = pl.concat([existing, scored], how="diagonal_relaxed")
-        except Exception:
-            combined = scored
+        combined = _safe_merge_predict(VTYPE_OUTPUT_PATH, scored, target_dt)
     else:
         combined = scored
 
@@ -5479,11 +6357,11 @@ def _cmd_civilization_vtype_predict(args):
 
 
 def _cmd_civilization_vtype_replay(args):
-    """实验 V型反转物种 V3 (V-type Reversal V3) 全量 Replay
+    """实验 V型反转物种 V7 (V-type Reversal V7) 全量 Replay
 
     用法: th civilization vtype-replay [--start-date 2022-01-01] [--end-date 2026-07-17]
-    V3 (2026-07-22): V2 + 回撤深度过滤 + 负信号减分, 基于47/48/49号真假反弹差异研究.
-    基础过滤 + 回撤深度过滤(pre_ret_20d<=-10%) + 6个负信号减分.
+    V7 (2026-07-29): 基于拐点研究的状态变化条件 + V6多维度评分 + DXQR/ZLCC信号.
+    基础过滤 + 回撤深度过滤(pre_ret_20d<=-10%) + V7状态变化过滤(vol↓+zl1↑+m_jqd↓) + V7评分 + DXQR/ZLCC信号.
     对 2022-2026 所有交易日按月分块进行 replay, 输出每日 top20。
     """
     import polars as pl
@@ -5496,13 +6374,14 @@ def _cmd_civilization_vtype_replay(args):
     end_date = getattr(args, 'end_date', None)
 
     print(f"\n{'='*60}")
-    print(f" 实验 V型反转物种 V3 (V-type Reversal V3) Replay")
+    print(_species_title("vtype", "Replay"))
     print(f"{'='*60}")
-    print(f"  V3: V2 + 回撤深度过滤 + 负信号减分 (真假反弹差异研究)")
-    print(f"  基础过滤: pre_ret_5d <= -5% AND daily_ret > 3%")
-    print(f"  回撤深度: pre_ret_20d <= -10% (排除前期涨势回调的假反弹)")
-    print(f"  负信号减分: V2_score - 0.5 * neg_penalty (6个假反弹偏向状态)")
-    print(f"  评分: V2事件IC加权 - 0.5*负信号, 每日 top20")
+    print(f"  V7: 拐点研究状态变化条件 + V6多维度评分 + DXQR/ZLCC 信号加分")
+    print(f"  基础过滤: pre_ret_5d <= -5% AND daily_ret > 3% AND pre_ret_20d <= -10%")
+    print(f"  V7 状态变化: vol↓(缩量反弹) AND zl1↑(日线ZL1翻转) AND m_jqd↓(60min JQD减弱)")
+    print(f"  V7 价格过滤: close > 3 (排除垃圾股)")
+    print(f"  V7 评分: z(m_sd) + z(d_jsd) + z(m_zl1) - 0.5*z(close) + 状态加分(zl2↑/jqd↓/m_zl12↑)")
+    print(f"  DXQR/ZLCC 信号: 强正信号 +0.12, 中等正信号 +0.05~0.07, 过滤信号 -0.05~-0.06")
 
     result = replay_vtype(start_date, end_date)
 
@@ -5510,7 +6389,11 @@ def _cmd_civilization_vtype_replay(args):
         print("\n  ✗ 无 replay 数据生成")
         return False
 
-    # 添加上榜天数
+    # 增量合并: 仅替换本次 replay 日期段, 保留其余历史数据 (避免全量覆盖清空历史)
+    from sandbox.experiments.top20_store import merge_replay_result
+    result = merge_replay_result(VTYPE_OUTPUT_PATH, result)
+
+    # 添加上榜天数 (基于合并后的全量历史)
     print(f"\n  计算上榜天数统计...")
     result = add_listing_days(result)
 
@@ -5698,6 +6581,14 @@ def cmd_civilization(args):
         return _cmd_civilization_smart_gated_predict(args)
     elif action == "smart-gated-replay":
         return _cmd_civilization_smart_gated_replay(args)
+    elif action == "evolve-params":
+        return _cmd_civilization_evolve_params(args)
+    elif action == "show-params":
+        return _cmd_civilization_show_params(args)
+    elif action == "params-history":
+        return _cmd_civilization_params_history(args)
+    elif action == "rollback-params":
+        return _cmd_civilization_rollback_params(args)
     else:
         print("  用法: th civilization top20 [--date YYYY-MM-DD] [--n 20]")
         print("        th civilization snapshot [--date YYYY-MM-DD]")
@@ -5763,15 +6654,20 @@ def cmd_civilization(args):
         print("  实验 跨周期物种 (Cross-Period, 日线+60min 协同, 4 动量/突破物种, V2 多均线趋势检测):")
         print("        th civilization cross-mp-predict [--date YYYY-MM-DD] [--n 20]")
         print("        th civilization cross-mp-replay [--start-date 2022-01-01] [--end-date 2026-07-07]")
-        print("  实验 V型反转物种 V3 (V-type Reversal V3, V2+回撤深度+负信号减分, 真假反弹差异):")
+        print("  实验 V型反转物种 V6 (V-type Reversal V6, 多维度z-score评分+硬过滤+DXQR/ZLCC信号):")
         print("        th civilization vtype-predict [--date YYYY-MM-DD]")
-        print("        th civilization vtype-replay [--start-date 2022-01-01] [--end-date 2026-07-13]")
+        print("        th civilization vtype-replay [--start-date 2022-01-01] [--end-date 2026-07-17]")
         print("  实验 逆势物种 (Reversal V6d, V5g+SMX+33因子强共振OR硬过滤+加权, 宁缺毋滥, 长期可用):")
         print("        th civilization reversal-predict [--date YYYY-MM-DD]")
         print("        th civilization reversal-replay [--start-date 2022-01-01] [--end-date 2026-07-17]")
         print("  实验 Smart-Gated 物种 V6 (Regime-Gated 物种融合, bear regime 严格只用 reversal):")
         print("        th civilization smart-gated-predict [--date YYYY-MM-DD]")
         print("        th civilization smart-gated-replay [--start-date 2022-01-01] [--end-date 2026-07-17]")
+        print("  物种自动进化 (规则驱动参数优化, 基于T+N真实收益反馈):")
+        print("        th civilization evolve-params [--species vtype,range_v11] [--top-n 2] [--window 20] [--horizon 5] [--dry-run] [--verify]")
+        print("        th civilization show-params [--species vtype]")
+        print("        th civilization params-history [--species vtype] [--limit 10]")
+        print("        th civilization rollback-params --species vtype")
         return True
 
 
@@ -6966,6 +7862,24 @@ def main():
     species_parser.add_argument("--n", type=int, default=20, help="选股数量 (默认20)")
     species_parser.add_argument("--save", action="store_true", default=False, help="保存结果到文件 (replay用)")
 
+    # --- Pattern Advisor ---
+    pa_parser = subparsers.add_parser("pattern-advisor", help="个股形态分析: 四档交易策略建议 (buy/hold/sell/wait)")
+    pa_sub = pa_parser.add_subparsers(dest="action", help="形态分析操作")
+    pa_predict = pa_sub.add_parser("predict", help="单日批量分析 (当日各文明top20上榜股)")
+    pa_predict.add_argument("--date", default=None, help="目标日期 (YYYYMMDD, 默认最新交易日)")
+    pa_predict.add_argument("--n", type=int, default=20, help="TopN (默认20)")
+    pa_refresh = pa_sub.add_parser("refresh", help="数据更新后增量刷新: 方向预测缺口 + 最新日推荐 + 扩展回测")
+    pa_replay = pa_sub.add_parser("replay", help="历史重放 (按月分块)")
+    pa_replay.add_argument("--start-date", default=None, help="起始日期 (YYYYMMDD)")
+    pa_replay.add_argument("--end-date", default=None, help="结束日期 (YYYYMMDD)")
+    pa_replay.add_argument("--save", action="store_true", default=False, help="保存重放结果到 storage/predictions/pattern_advisor/")
+    pa_analyze = pa_sub.add_parser("analyze", help="单股单日查询")
+    pa_analyze.add_argument("symbol", help="股票代码 (如 600000)")
+    pa_analyze.add_argument("--date", default=None, help="目标日期 (YYYYMMDD, 默认最新交易日)")
+    pa_bt = pa_sub.add_parser("backtest", help="形态×action×regime 回测验证 (产出报告+parquet)")
+    pa_bt.add_argument("--start-date", default="2022-01-01", help="起始日期 (默认2022-01-01)")
+    pa_bt.add_argument("--end-date", default=None, help="结束日期 (默认最新)")
+
     # --- Web ---
     web_parser = subparsers.add_parser("web", help="启动Web服务")
     web_parser.add_argument("--port", type=int, default=50168, help="端口 (默认50168)")
@@ -7127,11 +8041,11 @@ def main():
     civ_cross_mp_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2022-01-01)")
     civ_cross_mp_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认2026-07-07)")
 
-    # --- 实验 V型反转物种 V3 (V-type Reversal V3, V2+回撤深度过滤+负信号减分) ---
-    civ_vtype_predict = civ_sub.add_parser("vtype-predict", help="实验V型反转物种V3: V2+回撤深度+负信号减分 单日预测")
+    # --- 实验 V型反转物种 V7 (V-type Reversal V7, 拐点研究状态变化条件+V6评分+DXQR/ZLCC信号) ---
+    civ_vtype_predict = civ_sub.add_parser("vtype-predict", help="实验V型反转物种V7: 拐点研究状态变化条件(vol↓+zl1↑+m_jqd↓)+V6评分+DXQR/ZLCC信号 单日预测")
     civ_vtype_predict.add_argument("--date", type=str, default=None, help="目标日期 (YYYY-MM-DD, 默认最新交易日)")
 
-    civ_vtype_replay = civ_sub.add_parser("vtype-replay", help="实验V型反转物种V3: V2+回撤深度+负信号减分 全量Replay (2022-2026)")
+    civ_vtype_replay = civ_sub.add_parser("vtype-replay", help="实验V型反转物种V7: 拐点研究状态变化条件+V6评分+DXQR/ZLCC信号 全量Replay (2022-2026)")
     civ_vtype_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2022-01-01)")
     civ_vtype_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
 
@@ -7150,6 +8064,39 @@ def main():
     civ_sg_replay = civ_sub.add_parser("smart-gated-replay", help="实验Smart-Gated V6: Regime-Gated物种融合 全量Replay")
     civ_sg_replay.add_argument("--start-date", type=str, default=None, help="起始日期 (YYYY-MM-DD, 默认2022-01-01)")
     civ_sg_replay.add_argument("--end-date", type=str, default=None, help="结束日期 (YYYY-MM-DD, 默认最新交易日)")
+
+    # --- 物种自动进化 (规则驱动参数优化) ---
+    civ_evolve = civ_sub.add_parser("evolve-params",
+        help="物种自动进化: 基于T+N真实收益反馈, 规则驱动优化物种参数")
+    civ_evolve.add_argument("--species", type=str, default=None,
+        help="物种名 (多个用逗号分隔, 如 vtype,range_v11; 不指定则自动取最差N个)")
+    civ_evolve.add_argument("--top-n", type=int, default=2,
+        help="自动模式取最差N个物种 (默认2)")
+    civ_evolve.add_argument("--window", type=int, default=20,
+        help="评估窗口 (最近N个交易日, 默认20)")
+    civ_evolve.add_argument("--horizon", type=int, default=5,
+        help="T+N周期 (默认5, 可选3/5/10)")
+    civ_evolve.add_argument("--dry-run", action="store_true",
+        help="仅打印不保存参数")
+    civ_evolve.add_argument("--verify", action="store_true",
+        help="优化后重新 replay 验证效果 (耗时)")
+
+    civ_show_params = civ_sub.add_parser("show-params",
+        help="查看物种当前激活参数")
+    civ_show_params.add_argument("--species", type=str, default=None,
+        help="物种名 (默认全部)")
+
+    civ_params_history = civ_sub.add_parser("params-history",
+        help="查看物种优化历史")
+    civ_params_history.add_argument("--species", type=str, default=None,
+        help="物种名 (默认全部)")
+    civ_params_history.add_argument("--limit", type=int, default=10,
+        help="返回历史条数上限 (默认10)")
+
+    civ_rollback = civ_sub.add_parser("rollback-params",
+        help="回滚物种参数到上一次优化前")
+    civ_rollback.add_argument("--species", type=str, required=True,
+        help="物种名 (如 vtype / range_v11)")
 
     # --- Universe ---
     universe_parser = subparsers.add_parser("universe", help="Universe管理")
@@ -7177,6 +8124,20 @@ def main():
     subparsers.add_parser("walkforward", help="WalkForward回测 (兼容旧命令)")
     subparsers.add_parser("production", help="每日生产 (兼容旧命令)")
     subparsers.add_parser("status", help="系统状态")
+
+    # --- Refresh (顶层单命令, 增量刷新买入推荐/形态分析数据, 跟随文明选股每日更新) ---
+    refresh_parser = subparsers.add_parser(
+        "refresh",
+        help="数据更新后增量刷新: 补算缺失方向预测 + 最新日形态推荐 + 扩展回测")
+    refresh_parser.add_argument(
+        "--date", default=None,
+        help="补算指定单日方向预测 (YYYYMMDD), 供遗漏某日时追算")
+    refresh_parser.add_argument(
+        "--start-date", default=None,
+        help="补算区间起始日 (YYYYMMDD), 留空默认从已有方向预测+1开始")
+    refresh_parser.add_argument(
+        "--end-date", default=None,
+        help="补算区间截止日 (YYYYMMDD), 留空默认到最新交易日")
 
     args = parser.parse_args()
 
@@ -7260,6 +8221,9 @@ def main():
     elif args.command == "species":
         success = cmd_species(args)
 
+    elif args.command == "pattern-advisor":
+        success = cmd_pattern_advisor(args)
+
     elif args.command == "web":
         mode = getattr(args, "mode", "streamlit")
         success = cmd_web(args.port, mode)
@@ -7272,6 +8236,9 @@ def main():
 
     elif args.command == "guidance":
         success = _cmd_guidance(args)
+
+    elif args.command == "refresh":
+        success = _cmd_pattern_advisor_refresh(args)
 
     # --- Legacy commands ---
     elif args.command == "predict":

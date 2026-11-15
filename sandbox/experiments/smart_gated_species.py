@@ -79,7 +79,7 @@ DISABLED_SPECIES = {"v8", "v4", "vanguard"}
 SPECIES_FILES = {
     "v8":        OUTPUT_DIR / "hunter_v8_top20.parquet",
     "v4":        OUTPUT_DIR / "hunter_v4_top20.parquet",
-    "v2":        OUTPUT_DIR / "acos21_mp_top20.parquet",
+    "v2":        OUTPUT_DIR / "v2_top20.parquet",
     "vanguard":  OUTPUT_DIR / "vanguard_top20.parquet",
     "vtype":     OUTPUT_DIR / "vtype_top20.parquet",
     "reversal":  OUTPUT_DIR / "reversal_top20.parquet",
@@ -88,6 +88,32 @@ SPECIES_FILES = {
 
 TOP_N = 20
 WARMUP_DAYS = 120  # 用于计算 market ma20/ma60/ret_5d
+
+# ============== 自动进化参数加载 ==============
+
+def load_params() -> dict:
+    """从 species_param_store 加载当前激活参数到模块全局变量
+
+    自动进化系统 (species_optimizer) 通过修改 storage/species_params/active/smart_gated.json
+    调整这些参数, 本函数在 predict/replay 入口处调用以同步最新参数.
+    """
+    global TOP_N, WARMUP_DAYS
+
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        params = load_active_params("smart_gated")
+        TOP_N = params.get("top_n", TOP_N)
+        WARMUP_DAYS = params.get("warmup_days", WARMUP_DAYS)
+        return params
+    except Exception:
+        return {
+            "top_n": TOP_N,
+            "warmup_days": WARMUP_DAYS,
+        }
+
+
+# 模块加载时同步一次参数
+load_params()
 
 # ============== 工具函数 ==============
 
@@ -316,6 +342,8 @@ def predict_smart_gated(date_key, n=20):
     Returns:
         DataFrame[date, symbol, name, rank, score, species_id, source, meta_source]
     """
+    # 同步自动进化参数
+    load_params()
     # 接受 YYYYMMDD 或 YYYY-MM-DD
     clean = date_key.replace("-", "")
     target_dt = date(int(clean[:4]), int(clean[4:6]), int(clean[6:8]))
@@ -380,6 +408,9 @@ def replay_smart_gated(start_date=None, end_date=None):
     Returns:
         DataFrame[date, symbol, name, rank, score, species_id, source, meta_source]
     """
+    # 同步自动进化参数
+    load_params()
+    print(f"  smart_gated 参数: top_n={TOP_N}, warmup_days={WARMUP_DAYS}")
     print(f"\n[Smart-Gated V6 Replay]")
     scan_start = date.fromisoformat(start_date) if start_date else date(2022, 1, 1)
     scan_end = date.fromisoformat(end_date) if end_date else date.today()

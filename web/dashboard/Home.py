@@ -31,6 +31,7 @@ from components.data_loader import (
     load_top20, load_available_dates, load_latest_closes, load_closes_on_date,
     load_allocation_history, load_prediction_log, load_species_registry, load_genome_registry,
     load_trading_days_from_cs, load_daily_summary, load_pullback_signals, load_sell_signals, search_stock,
+    load_empty_pick_dates, load_cross_category_resonance, load_cross_mp_alpha_resonance,
 )
 
 # 缓存收盘价加载，避免每次交互重复扫描通达信文件
@@ -162,16 +163,23 @@ st.markdown("""
 
 # ===== 数据加载 =====
 # 加载各数据源的可用日期
-civ_dates = load_available_dates("civilization")
-acos_dates = load_available_dates("acos21")
-vanguard_dates = load_available_dates("vanguard")
-v4_dates = load_available_dates("v4")
-v8_dates = load_available_dates("v8")
+# 主页面 5 个物种: v21 / reversal / cross_mp / vtype / range_v11
+v21_dates = load_available_dates("v21")
 reversal_dates = load_available_dates("reversal")
+cross_mp_dates = load_available_dates("cross_mp")
+vtype_dates = load_available_dates("vtype")
+range_v11_dates = load_available_dates("range_v11")
 trading_days = load_trading_days_from_cs()  # CS数据覆盖的所有交易日
+# 加载各 source 的"已预测但无符合条件选股"标记日期 (避免反复点击触发预测)
+v21_empty_dates = load_empty_pick_dates("v21")
+reversal_empty_dates = load_empty_pick_dates("reversal")
+cross_mp_empty_dates = load_empty_pick_dates("cross_mp")
+vtype_empty_dates = load_empty_pick_dates("vtype")
+range_v11_empty_dates = load_empty_pick_dates("range_v11")
 
 # 合并所有日期用于日历显示
-all_dates_set = set(civ_dates) | set(acos_dates) | set(vanguard_dates) | set(v4_dates) | set(v8_dates) | set(reversal_dates)
+all_dates_set = (set(v21_dates) | set(reversal_dates) | set(cross_mp_dates)
+                | set(vtype_dates) | set(range_v11_dates))
 dates = sorted(all_dates_set, reverse=True)
 
 if not dates and not trading_days:
@@ -202,15 +210,36 @@ def _has_cs_data(ds: str) -> bool:
     """判断该日期是否有CS数据（即数据已更新）"""
     return ds in trading_days
 
-def _has_top20_data(ds: str) -> bool:
-    """判断该日期是否已有top20数据（任一系统）"""
-    return ds in dates_set
+def _has_top20_data(ds: str, source: str = None) -> bool:
+    """判断该日期是否已有top20数据（按当前选中物种检查）"""
+    source = source or st.session_state.get("active_source", "v21")
+    _source_dates_map = {
+        "v21": v21_dates,
+        "reversal": reversal_dates,
+        "cross_mp": cross_mp_dates,
+        "vtype": vtype_dates,
+        "range_v11": range_v11_dates,
+    }
+    return ds in set(_source_dates_map.get(source, v21_dates))
 
-def _classify_date(ds: str) -> tuple[str, str]:
+def _is_predicted_empty(ds: str, source: str = None) -> bool:
+    """判断该日期是否已标记为"已预测但无符合条件选股"（按当前选中物种检查）"""
+    source = source or st.session_state.get("active_source", "v21")
+    _source_empty_map = {
+        "v21": v21_empty_dates,
+        "reversal": reversal_empty_dates,
+        "cross_mp": cross_mp_empty_dates,
+        "vtype": vtype_empty_dates,
+        "range_v11": range_v11_empty_dates,
+    }
+    return ds in _source_empty_map.get(source, set())
+
+def _classify_date(ds: str, source: str = None) -> tuple[str, str]:
     """分类日期，返回 (category, detail)
 
     分类:
     - "has_data": 已有top20数据，直接显示
+    - "predicted_empty": 已预测但无符合条件选股 (marker 已写), 不可重复触发预测
     - "can_predict": 交易日且有CS数据，可直接预测
     - "need_update": 交易日但缺CS数据，需先update（仅限今天或历史日期）
     - "non_trading": 非交易日（周末/节假日）
@@ -238,11 +267,21 @@ def _classify_date(ds: str) -> tuple[str, str]:
         return "future_unavailable", "今日19点后可更新数据并预测"
 
     # 历史日期
-    if _has_top20_data(ds):
+    if _has_top20_data(ds, source):
         return "has_data", "已有预测数据"
 
+    # 历史日期无top20数据:
+    # - 如果已写 empty marker → predicted_empty (灰色不可点击, 区分"未预测"vs"已预测空")
+    # - 如果是今天且无 marker → can_predict (橙色可点击, 可触发predict)
+    # - 如果是历史日期且无 marker → replay未覆盖或无候选, 灰色不可点击
+    if _is_predicted_empty(ds, source):
+        return "predicted_empty", "当日已预测，无符合条件选股"
+
     if _has_cs_data(ds):
-        return "can_predict", "交易日，CS数据已就绪，可预测"
+        if target == today:
+            return "can_predict", "今日交易日，CS数据已就绪，可预测"
+        else:
+            return "non_trading", "当日无符合条件选股（replay无候选）"
 
     if is_weekend_day:
         return "non_trading", "周末，非交易日"
@@ -296,50 +335,46 @@ def _run_datahub_update() -> bool:
         return False
 
 def _run_prediction(ds: str) -> bool:
-    """触发指定日期的预测（ACOS v2 + ACOS 2.1），返回是否成功"""
+    """触发指定日期的预测，根据当前选中物种执行对应命令，返回是否成功"""
+    source = st.session_state.get("active_source", "v21")
+
+    # source → trainhub predict 命令映射
+    # v21 使用 acos21-mp-predict (保存到 acos21_mp_top20.parquet, 与web读取路径一致)
+    _predict_cmd_map = {
+        "v21":       ["acos21-mp-predict"],
+        "reversal":  ["reversal-predict"],
+        "cross_mp":  ["cross-mp-predict"],
+        "vtype":     ["vtype-predict"],
+        "range_v11": ["range-v11-predict"],
+        # 实验页面旧物种
+        "vanguard":  ["vanguard-predict"],
+        "v4":        ["v4-predict"],
+        "v8":        ["v8-predict"],
+    }
+    cmd_names = _predict_cmd_map.get(source, ["v21-predict"])
+
     success = True
-
-    # ACOS v2 (Hunter因子排名)
-    try:
-        cmd = [
-            sys.executable, "trainhub.py",
-            "civilization", "v2-predict",
-            "--date", ds,
-        ]
-        result = subprocess.run(
-            cmd, capture_output=True, text=True,
-            cwd="/home/falltree/zt-lab",
-            timeout=300,
-        )
-        if result.returncode != 0:
-            st.error(f"ACOS v2 预测失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
+    for cmd_name in cmd_names:
+        try:
+            cmd = [
+                sys.executable, "trainhub.py",
+                "civilization", cmd_name,
+                "--date", ds,
+            ]
+            result = subprocess.run(
+                cmd, capture_output=True, text=True,
+                cwd="/home/falltree/zt-lab",
+                timeout=300,
+            )
+            if result.returncode != 0:
+                st.error(f"{cmd_name} 预测失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
+                success = False
+        except subprocess.TimeoutExpired:
+            st.error(f"{cmd_name} 预测超时（5分钟）")
             success = False
-    except subprocess.TimeoutExpired:
-        st.error("ACOS v2 预测超时（5分钟）")
-        success = False
-    except Exception as e:
-        st.error(f"ACOS v2 预测异常: {e}")
-        success = False
-
-    # ACOS 2.1 (多物种动态分配)
-    try:
-        cmd = [
-            sys.executable, "trainhub.py",
-            "civilization", "v21-predict",
-            "--date", ds,
-        ]
-        result = subprocess.run(
-            cmd, capture_output=True, text=True,
-            cwd="/home/falltree/zt-lab",
-            timeout=300,
-        )
-        if result.returncode != 0:
-            st.error(f"ACOS 2.1 预测失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
-            # v2.1失败不标记整体失败，v2成功即可
-    except subprocess.TimeoutExpired:
-        st.error("ACOS 2.1 预测超时（5分钟）")
-    except Exception as e:
-        st.error(f"ACOS 2.1 预测异常: {e}")
+        except Exception as e:
+            st.error(f"{cmd_name} 预测异常: {e}")
+            success = False
 
     return success
 
@@ -363,7 +398,10 @@ def _last_trading_day_in_month(year: int, month: int) -> str:
 if "selected_date" not in st.session_state:
     st.session_state.selected_date = dates[0] if dates else str(date.today())
 if "active_source" not in st.session_state:
-    st.session_state.active_source = "civilization"
+    st.session_state.active_source = "v21"
+# 兼容旧 session state: 将已废弃的 source 回退到 v21
+elif st.session_state.active_source in ("civilization", "acos21", "vanguard", "v4", "v8"):
+    st.session_state.active_source = "v21"
 
 # ===== 导航回调（on_click/on_change 在脚本重跑前执行，可安全修改 session_state） =====
 def _sync_selectbox_to_date():
@@ -465,67 +503,61 @@ with st.sidebar:
     year, month = sel_date.year, sel_date.month
 
     # 数据源切换
-    civ_dates_set = set(civ_dates)
-    acos_dates_set = set(acos_dates)
-    vanguard_dates_set = set(vanguard_dates)
-    v4_dates_set = set(v4_dates)
-    v8_dates_set = set(v8_dates)
+    v21_dates_set = set(v21_dates)
     reversal_dates_set = set(reversal_dates)
+    cross_mp_dates_set = set(cross_mp_dates)
+    vtype_dates_set = set(vtype_dates)
+    range_v11_dates_set = set(range_v11_dates)
 
     def _on_source_change():
         st.session_state.active_source = st.session_state.source_selector
 
-    source_col1, source_col2, source_col3 = st.columns(3)
+    # 主页面 5 个物种: v21 / reversal / cross_mp / vtype / range_v11
+    source_col1, source_col2, source_col3, source_col4, source_col5 = st.columns(5)
     with source_col1:
         st.button(
-            "🏛 ACOS v2",
-            key="btn_civ",
-            type="primary" if st.session_state.active_source == "civilization" else "secondary",
+            "🧬 v2.1",
+            key="btn_v21",
+            type="primary" if st.session_state.active_source == "v21" else "secondary",
             use_container_width=True,
-            on_click=lambda: st.session_state.update({"active_source": "civilization", "scroll_target": "top20-section", "last_nav": "top20"}),
+            on_click=lambda: st.session_state.update({"active_source": "v21", "source_just_changed": True, "scroll_target": "top20-section", "last_nav": "top20"}),
+            help="v2.1 统一物种 (合并 v2/v4/v8/vanguard/v21): acos21_mp MP多周期增强 + 第三轮IC优化 + 反向过滤事件",
         )
     with source_col2:
-        st.button(
-            "🧬 ACOS 2.1",
-            key="btn_acos",
-            type="primary" if st.session_state.active_source == "acos21" else "secondary",
-            use_container_width=True,
-            on_click=lambda: st.session_state.update({"active_source": "acos21", "scroll_target": "top20-section", "last_nav": "top20"}),
-        )
-    with source_col3:
-        st.button(
-            "🚀 Vanguard",
-            key="btn_vanguard",
-            type="primary" if st.session_state.active_source == "vanguard" else "secondary",
-            use_container_width=True,
-            on_click=lambda: st.session_state.update({"active_source": "vanguard", "scroll_target": "top20-section", "last_nav": "top20"}),
-        )
-    # 第二行：V4 / V8 实验数据源
-    exp_col1, exp_col2, exp_col3 = st.columns(3)
-    with exp_col1:
-        st.button(
-            "🔥 V4",
-            key="btn_v4",
-            type="primary" if st.session_state.active_source == "v4" else "secondary",
-            use_container_width=True,
-            on_click=lambda: st.session_state.update({"active_source": "v4", "scroll_target": "top20-section", "last_nav": "top20"}),
-        )
-    with exp_col2:
-        st.button(
-            "⚡ V8",
-            key="btn_v8",
-            type="primary" if st.session_state.active_source == "v8" else "secondary",
-            use_container_width=True,
-            on_click=lambda: st.session_state.update({"active_source": "v8", "scroll_target": "top20-section", "last_nav": "top20"}),
-        )
-    with exp_col3:
         st.button(
             "🛡️ 逆势",
             key="btn_reversal",
             type="primary" if st.session_state.active_source == "reversal" else "secondary",
             use_container_width=True,
-            on_click=lambda: st.session_state.update({"active_source": "reversal", "scroll_target": "top20-section", "last_nav": "top20"}),
+            on_click=lambda: st.session_state.update({"active_source": "reversal", "source_just_changed": True, "scroll_target": "top20-section", "last_nav": "top20"}),
             help="逆势物种 V6d (生产版本): V5g (V4-l+SMX生命线+大角度惩罚) + 33因子强共振OR硬过滤 (mdi_el/rsi1_eh/jzd_tdn) + 加权. 跨期 top20 +0.85%, big_dn 3.2%; 7月 +5.08%, big_dn 1.2%. V6e 分层选股已回退. 长期可用物种, 不限于7月",
+        )
+    with source_col3:
+        st.button(
+            "🔁 跨周期",
+            key="btn_cross_mp",
+            type="primary" if st.session_state.active_source == "cross_mp" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "cross_mp", "source_just_changed": True, "scroll_target": "top20-section", "last_nav": "top20"}),
+            help="跨周期物种 V2 (P9): 日线+60min EOD 6状态协同, 4动量/突破物种64combo, V2 多均线趋势检测 (2022-2026 replay)",
+        )
+    with source_col4:
+        st.button(
+            "📈 V型反转",
+            key="btn_vtype",
+            type="primary" if st.session_state.active_source == "vtype" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "vtype", "source_just_changed": True, "scroll_target": "top20-section", "last_nav": "top20"}),
+            help="V型反转物种 V3: V2基础过滤 + 回撤深度过滤(pre_ret_20d<=-10%) + 6个负信号减分(假反弹偏向状态), mean=4.37% vs V2 2.09% (2022-2026 replay, 49号验证)",
+        )
+    with source_col5:
+        st.button(
+            "📊 Range v1.1",
+            key="btn_range_v11",
+            type="primary" if st.session_state.active_source == "range_v11" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"active_source": "range_v11", "source_just_changed": True, "scroll_target": "top20-section", "last_nav": "top20"}),
+            help="震荡物种 v1.1: 100技术事件+18结构事件, 全交易日replay, 负IC事件惩罚(类似vtype V3)",
         )
 
     active_source = st.session_state.active_source
@@ -561,13 +593,19 @@ with st.sidebar:
                     st.write("")
                 else:
                     ds = f"{year}-{month:02d}-{day:02d}"
-                    has_civ = ds in civ_dates_set
-                    has_acos = ds in acos_dates_set
-                    has_vanguard = ds in vanguard_dates_set
-                    has_v4 = ds in v4_dates_set
-                    has_v8 = ds in v8_dates_set
-                    has_reversal = ds in reversal_dates_set
-                    has_data = has_civ or has_acos or has_vanguard or has_v4 or has_v8 or has_reversal
+                    # 日历绿色基于当前选中物种 (而非任一物种), 避免物种无数据时仍显示绿色
+                    if active_source == "v21":
+                        has_data = ds in v21_dates_set
+                    elif active_source == "reversal":
+                        has_data = ds in reversal_dates_set
+                    elif active_source == "cross_mp":
+                        has_data = ds in cross_mp_dates_set
+                    elif active_source == "vtype":
+                        has_data = ds in vtype_dates_set
+                    elif active_source == "range_v11":
+                        has_data = ds in range_v11_dates_set
+                    else:
+                        has_data = ds in v21_dates_set
                     is_selected = ds == st.session_state.selected_date
 
                     if is_selected:
@@ -575,28 +613,37 @@ with st.sidebar:
                     elif has_data:
                         st.button(str(day), key=f"cal_{ds}", on_click=_select_cal_day, args=(ds,), use_container_width=True)
                     else:
-                        cat, detail = _classify_date(ds)
+                        cat, detail = _classify_date(ds, active_source)
                         if cat in ("can_predict", "need_update"):
                             # 可预测的日期 — 可点击（绿色），触发预测
                             st.button(str(day), key=f"cal_{ds}", on_click=_select_cal_day_predict, args=(ds,), use_container_width=True)
+                        elif cat == "predicted_empty":
+                            # 已预测但无符合条件选股 — 灰色禁用 + ⊙ 标记区分"未预测"
+                            st.markdown(
+                                f"<div style='text-align:center;color:#94a3b8;font-size:13px;"
+                                f"padding:6px 0;border-radius:6px;' title='{detail}'>⊙{day}</div>",
+                                unsafe_allow_html=True
+                            )
                         else:
                             # 非交易日或未来日期 — 灰色禁用
                             st.button(str(day), key=f"cal_{ds}", disabled=True, use_container_width=True)
 
     # ===== 回到最新日期按钮 =====
     # 找到当前数据源的最新日期
-    if active_source == "civilization":
-        source_dates = civ_dates
-    elif active_source == "vanguard":
-        source_dates = vanguard_dates
-    elif active_source == "v4":
-        source_dates = v4_dates
-    elif active_source == "v8":
-        source_dates = v8_dates
+    if active_source == "v21":
+        source_dates = v21_dates
     elif active_source == "reversal":
         source_dates = reversal_dates
+    elif active_source == "cross_mp":
+        source_dates = cross_mp_dates
+    elif active_source == "vtype":
+        source_dates = vtype_dates
+    elif active_source == "range_v11":
+        source_dates = range_v11_dates
     else:
-        source_dates = acos_dates
+        # 兼容旧 session state (civilization/acos21/vanguard/v4/v8) → 回退到 v21
+        st.session_state.active_source = "v21"
+        source_dates = v21_dates
     latest_date = source_dates[0] if source_dates else dates[0] if dates else None
 
     if latest_date and st.session_state.selected_date != latest_date:
@@ -613,12 +660,19 @@ with st.sidebar:
 
     st.divider()
     if st.button("🧪 实验页面", key="btn_experiment", use_container_width=True,
-                 help="V4/V8猎手因子 + Range v1.1 震荡 + 跨周期 + V型反转 + 智能门控 Top20"):
+                 help="v2/v4/vanguard 历史物种 Top20 (已合并到 v2.1)"):
         st.switch_page("pages/experiment.py")
 
 # ===== 主区域 =====
 selected_date = st.session_state.selected_date
 active_source = st.session_state.active_source
+
+# source 切换后，如果 selected_date 在新 source 中无数据但可预测，自动触发 predict
+if st.session_state.pop("source_just_changed", False):
+    if not _has_top20_data(selected_date, active_source):
+        cat, detail = _classify_date(selected_date, active_source)
+        if cat in ("can_predict", "need_update"):
+            st.session_state.trigger_predict = selected_date
 
 # 处理导航滚动
 scroll_target = st.session_state.pop("scroll_target", None)
@@ -649,25 +703,25 @@ if scroll_target:
 st.markdown('<div id="top20-section"></div>', unsafe_allow_html=True)
 
 # 数据源标签
-if active_source == "civilization":
-    source_label = "🏛 ACOS v2"
-elif active_source == "vanguard":
-    source_label = "🚀 Vanguard"
-elif active_source == "v4":
-    source_label = "🔥 V4 事件过滤"
-elif active_source == "v8":
-    source_label = "⚡ V8 突破前夜"
+if active_source == "v21":
+    source_label = "🧬 v2.1 统一物种"
 elif active_source == "reversal":
     source_label = "🛡️ 逆势 V6d"
+elif active_source == "cross_mp":
+    source_label = "🔁 跨周期 P9"
+elif active_source == "vtype":
+    source_label = "📈 V型反转 V3"
+elif active_source == "range_v11":
+    source_label = "📊 Range v1.1 震荡"
 else:
-    source_label = "🧬 ACOS 2.1"
+    source_label = "🧬 v2.1 统一物种"
 
 # 处理触发预测
 if st.session_state.get("trigger_predict"):
     predict_date = st.session_state.trigger_predict
     st.session_state.trigger_predict = None  # 清除触发标记
 
-    cat, detail = _classify_date(predict_date)
+    cat, detail = _classify_date(predict_date, active_source)
 
     if cat == "non_trading":
         st.warning(f"**{predict_date}** {detail}，无法预测")
@@ -695,7 +749,7 @@ if st.session_state.get("trigger_predict"):
         # 更新后重新加载交易日
         trading_days = load_trading_days_from_cs()
         # 重新分类
-        cat, detail = _classify_date(predict_date)
+        cat, detail = _classify_date(predict_date, active_source)
         if cat in ("non_trading", "future_non_trading"):
             st.warning(f"**{predict_date}** 数据更新后仍无CS数据：{detail}")
             st.stop()
@@ -703,28 +757,53 @@ if st.session_state.get("trigger_predict"):
             st.warning(f"**{predict_date}** 数据更新后仍无法预测：{detail}")
             st.stop()
 
-    # 执行预测（ACOS v2 + ACOS 2.1）
-    with st.spinner(f"正在执行 **{predict_date}** 的预测（ACOS v2 + ACOS 2.1），请稍候..."):
+    # 执行预测（根据当前选中物种）
+    with st.spinner(f"正在执行 **{predict_date}** 的预测（{source_label}），请稍候..."):
         success = _run_prediction(predict_date)
 
     if success:
-        # 刷新可用日期
-        civ_dates = load_available_dates("civilization")
-        acos_dates = load_available_dates("acos21")
-        dates_set = set(civ_dates) | set(acos_dates)
+        # 刷新当前选中物种的可用日期 + empty marker 缓存
+        _refresh_source = active_source
+        if _refresh_source == "v21":
+            v21_dates = load_available_dates("v21")
+            v21_dates_set = set(v21_dates)
+            v21_empty_dates = load_empty_pick_dates("v21")
+        elif _refresh_source == "reversal":
+            reversal_dates = load_available_dates("reversal")
+            reversal_dates_set = set(reversal_dates)
+            reversal_empty_dates = load_empty_pick_dates("reversal")
+        elif _refresh_source == "cross_mp":
+            cross_mp_dates = load_available_dates("cross_mp")
+            cross_mp_dates_set = set(cross_mp_dates)
+            cross_mp_empty_dates = load_empty_pick_dates("cross_mp")
+        elif _refresh_source == "vtype":
+            vtype_dates = load_available_dates("vtype")
+            vtype_dates_set = set(vtype_dates)
+            vtype_empty_dates = load_empty_pick_dates("vtype")
+        elif _refresh_source == "range_v11":
+            range_v11_dates = load_available_dates("range_v11")
+            range_v11_dates_set = set(range_v11_dates)
+            range_v11_empty_dates = load_empty_pick_dates("range_v11")
         st.session_state.selected_date = predict_date
-        st.success(f"**{predict_date}** 预测完成！ACOS v2 + ACOS 2.1")
+        # 检查是否有选股结果
+        _check_df = load_top20(predict_date, source=active_source)
+        if _check_df is None or _check_df.is_empty():
+            st.info(f"**{predict_date}** 预测完成，但当日无符合条件的选股。{source_label}")
+        else:
+            st.success(f"**{predict_date}** 预测完成！{source_label}")
         st.rerun()
     else:
         st.stop()
 
 if selected_date not in dates_set:
     # 无预测数据，判断原因
-    cat, detail = _classify_date(selected_date)
+    cat, detail = _classify_date(selected_date, active_source)
     if cat in ("can_predict", "need_update", "future_no_data"):
         st.info(f"**{selected_date}** 暂无Top20数据。点击日历中该日期的按钮可自动触发预测。")
     elif cat == "future_unavailable":
         st.warning(f"**{selected_date}** {detail}，请等待市场收盘后再操作")
+    elif cat == "predicted_empty":
+        st.info(f"**{selected_date}** {detail}。日历中以 ⊙ 标识, 无需重复触发预测。")
     else:
         st.warning(f"**{selected_date}** 暂无Top20数据：{detail}")
     st.stop()
@@ -733,17 +812,15 @@ if selected_date not in dates_set:
 df = load_top20(selected_date, source=active_source)
 if df is None or df.is_empty():
     # 当前source无此日数据，明确提示
-    if active_source in ("vanguard", "v4", "v8", "reversal"):
-        st.warning(f"{source_label} 暂无 **{selected_date}** 的数据。请切换 🏛 ACOS v2 或 🧬 ACOS 2.1 查看，或检查实验数据覆盖范围。")
-    else:
-        other_source = "acos21" if active_source == "civilization" else "civilization"
-        other_df = load_top20(selected_date, source=other_source)
-        if other_df is not None and not other_df.is_empty():
-            other_label = "🏛 ACOS v2" if other_source == "civilization" else "🧬 ACOS 2.1"
-            st.warning(f"{source_label} 暂无 **{selected_date}** 的数据。{other_label} 有此日数据，请切换数据源查看。")
-        else:
-            st.error(f"两套系统均无 **{selected_date}** 的Top20数据")
+    st.warning(f"{source_label} 暂无 **{selected_date}** 的数据。请切换其他物种按钮查看，或检查 replay 覆盖范围。")
     st.stop()
+
+# 跨类别共振 symbol 集合 — 同日期被不同类别文明也选中的股票 (用于整行高亮)
+resonance_symbols = load_cross_category_resonance(selected_date, active_source)
+
+# cross_mp alpha 共振 symbol 集合 — cross_mp 与 v2/v4/v8/vanguard 互选的股票 (金色高亮)
+# 回测证明: 这类共振 T+5 收益 +2.6%~+4.6%, 是最强 alpha 组合核
+cross_mp_alpha_symbols = load_cross_mp_alpha_resonance(selected_date, active_source)
 
 # ===== 从daily_summary获取每日市场环境 (解耦: 不依赖系统代码) =====
 regime = "unknown"
@@ -753,18 +830,21 @@ niche_sig = ""
 n_species = 0
 species_weights = {}
 
-# Vanguard / V4 / V8: 单物种，固定权重；reversal: 单物种
-if active_source == "vanguard":
-    species_weights = {"SP_VANGUARD": 1.0}
-    n_species = 1
-elif active_source == "v4":
-    species_weights = {"SP_HUNTER_V4": 1.0}
-    n_species = 1
-elif active_source == "v8":
-    species_weights = {"SP_HUNTER_V8": 1.0}
+# 单物种固定权重
+if active_source == "v21":
+    species_weights = {"SP_ACOS21_MP": 1.0}
     n_species = 1
 elif active_source == "reversal":
     species_weights = {"SP_REVERSAL": 1.0}
+    n_species = 1
+elif active_source == "cross_mp":
+    species_weights = {"CIV_CROSS_MP": 1.0}
+    n_species = 1
+elif active_source == "vtype":
+    species_weights = {"SP_VTYPE_V3": 1.0}
+    n_species = 1
+elif active_source == "range_v11":
+    species_weights = {"SP_RANGE_V11": 1.0}
     n_species = 1
 
 # 从daily_summary.parquet获取当日regime (replay输出)
@@ -1147,13 +1227,31 @@ for row in df.iter_rows(named=True):
     else:
         streak_html = f'<span style="color:#f59e0b;font-weight:600;">{consecutive_days}/{total_days}</span>'
 
-    # 首次上榜整行高亮
-    row_bg = ' style="background:rgba(16,185,129,0.08);"' if is_new else ''
+    # 跨类别共振整行高亮 (紫色) + cross_mp alpha 共振高亮 (金色, 优先级最高)
+    is_resonance = symbol in resonance_symbols
+    is_cross_mp_alpha = symbol in cross_mp_alpha_symbols
+    if is_cross_mp_alpha:
+        # 金色: cross_mp 与 v2/v4/v8/vanguard 互选的 alpha 共振 (T+5 +2.6%~+4.6%)
+        row_bg = ' style="background:rgba(245,158,11,0.25); box-shadow: inset 3px 0 0 #f59e0b;"'
+    elif is_resonance:
+        row_bg = ' style="background:rgba(168,85,247,0.22); box-shadow: inset 3px 0 0 #a855f7;"'
+    elif is_new:
+        row_bg = ' style="background:rgba(16,185,129,0.08);"'
+    else:
+        row_bg = ''
+
+    # 共振行代码前缀标记: ⚡ cross_mp alpha (金色), 🔀 跨类别共振 (紫色), 可叠加
+    prefix_parts = []
+    if is_cross_mp_alpha:
+        prefix_parts.append("⚡")
+    if is_resonance:
+        prefix_parts.append("🔀")
+    symbol_display = f"{' '.join(prefix_parts)} {symbol}" if prefix_parts else symbol
 
     table_html += f"""
 <tr{row_bg}>
     <td class="rank-cell {rank_cls}">{rank}</td>
-    <td class="code-cell">{symbol}</td>
+    <td class="code-cell">{symbol_display}</td>
     <td class="name-cell">{name}</td>
     <td class="species-cell">{sp_name}</td>
     <td class="{score_cls}">{score_str}</td>
@@ -1167,6 +1265,8 @@ table_html += "</tbody></table></div>"
 table_html += """<div style="color:#64748b; font-size:13px; margin-top:8px; padding:0 4px;">
 上榜说明：首次上榜 = 近20个交易日首次进入Top20；2/5 = 连续2天进入Top20 / 近20个交易日总上榜5天
 <br>日历说明：<span style="color:#10b981;">●</span> 绿色=ACOS v2数据 <span style="color:#60a5fa;">●</span> 蓝色=ACOS 2.1数据 灰色=无数据
+<br>🔀 <span style="color:#a855f7;">紫色高亮</span> = 跨类别共振股 (同日被不同类别文明也选中: trend/reversal 互跨)
+<br>⚡ <span style="color:#f59e0b;">金色高亮</span> = 跨周期 alpha 共振 (cross_mp 与 v2/v4/v8/vanguard 同日同时选中, 回测 T+5 +2.6%~+4.6%)
 </div>"""
 st.markdown(table_html, unsafe_allow_html=True)
 

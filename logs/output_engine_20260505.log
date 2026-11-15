@@ -1,3 +1,0 @@
-2026-05-05 17:15:16,199 - output_engine - INFO - Alpha scores exported to storage/models/output/daily/alpha/adaptive_signals_2025.parquet
-2026-05-05 18:03:11,545 - output_engine - INFO - Alpha scores exported to storage/models/output/daily/alpha/adaptive_signals_2025_multi_year.parquet
-2026-05-05 18:14:33,662 - output_engine - INFO - Alpha scores exported to storage/models/output/daily/alpha/adaptive_signals_2025_multi_year.parquet

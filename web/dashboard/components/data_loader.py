@@ -13,6 +13,11 @@ import time
 from datetime import date, datetime, timedelta
 from typing import Optional
 
+# 模块级缓存: path -> (mtime, DataFrame) 避免重复读取大parquet文件
+_PARQUET_CACHE: dict = {}
+# 上榜天数补齐缓存: path -> (mtime, DataFrame) 已补齐 is_new/consecutive_days/total_days
+_LISTING_CACHE: dict = {}
+
 import polars as pl
 
 
@@ -45,6 +50,12 @@ PATHS = {
     "range_v11_top20": os.path.join(_SANDBOX, "experiments", "range_v11_top20.parquet"),
     "cross_mp_top20": os.path.join(_SANDBOX, "experiments", "cross_mp_top20.parquet"),
     "reversal_top20": os.path.join(_SANDBOX, "experiments", "reversal_top20.parquet"),
+    "vtype_top20": os.path.join(_SANDBOX, "experiments", "vtype_top20.parquet"),
+    "v21_top20": os.path.join(_SANDBOX, "experiments", "acos21_mp_top20.parquet"),
+    "v2_top20": os.path.join(_SANDBOX, "experiments", "v2_top20.parquet"),
+    "acos21_mp_top20": os.path.join(_SANDBOX, "experiments", "acos21_mp_top20.parquet"),
+    "acos21_mp_wf_top20": os.path.join(_SANDBOX, "experiments", "acos21_mp_wf_top20.parquet"),
+    "pattern_advisor": os.path.join(_STORAGE, "predictions", "pattern_advisor"),
 }
 
 
@@ -58,15 +69,152 @@ def _safe_read_parquet(path: str) -> Optional[pl.DataFrame]:
         return None
 
 
+def _cached_read_parquet(path: str) -> Optional[pl.DataFrame]:
+    """带缓存的parquet读取 — 基于文件mtime失效, 避免重复读取大文件
+
+    切换日期时只需读取一次parquet, 后续从内存缓存过滤
+    """
+    if not os.path.exists(path):
+        return None
+    mtime = os.path.getmtime(path)
+    cached = _PARQUET_CACHE.get(path)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    try:
+        df = pl.read_parquet(path)
+        _PARQUET_CACHE[path] = (mtime, df)
+        return df
+    except Exception:
+        return None
+
+
 # ===================================================================
 # Top20 预测数据
 # ===================================================================
 
+def _ensure_listing_days(path: str, all_df: pl.DataFrame) -> pl.DataFrame:
+    """为缺少上榜天数字段的 top20 数据自动补齐 is_new/consecutive_days/total_days
+
+    设计: 固化到页面层, 所有文明选股统一根据全量 replay 数据自动计算上榜天数,
+    不依赖各物种生成时是否写入. 逻辑与物种的 add_listing_days 一致:
+      consecutive_days = 截至当日连续进入 top20 的天数
+      total_days       = 近20个交易日总上榜天数
+      is_new           = total_days == 1 (首次上榜)
+
+    带 mtime 缓存, 避免重复计算大文件.
+    """
+    try:
+        mtime = os.path.getmtime(path)
+        cached = _LISTING_CACHE.get(path)
+        if cached and cached[0] == mtime:
+            listed = cached[1]
+            # 列可能因外部新数据变化, 但同 mtime 视为一致
+            if listed is not None and {"is_new", "consecutive_days", "total_days"}.issubset(listed.columns):
+                return listed
+    except Exception:
+        mtime = None
+
+    if "symbol" not in all_df.columns or "date" not in all_df.columns:
+        return all_df
+
+    # 以 rank<=20 的数据为上榜统计基础 (与物种 add_listing_days 一致)
+    if "rank" in all_df.columns:
+        hist_df = all_df.filter(pl.col("rank") <= 20).select(["date", "symbol"])
+    else:
+        hist_df = all_df.select(["date", "symbol"])
+    if hist_df.is_empty():
+        return all_df
+
+    all_rows = list(hist_df.iter_rows(named=True))
+
+    # 逐股票构建上榜日期集合
+    from collections import defaultdict
+    history = defaultdict(set)
+    trading_dates = set()
+    for r in all_rows:
+        sym = r["symbol"]
+        d = r["date"]
+        dk = str(d).replace("-", "")[:8] if not hasattr(d, "isoformat") else d.strftime("%Y%m%d")
+        history[sym].add(dk)
+        trading_dates.add(dk)
+    sorted_dates = sorted(trading_dates)
+
+    is_new_map = {}
+    consecutive_map = {}
+    total_map = {}
+    for r in all_rows:
+        sym = r["symbol"]
+        d = r["date"]
+        dk = str(d).replace("-", "")[:8] if not hasattr(d, "isoformat") else d.strftime("%Y%m%d")
+        hist = history.get(sym, {dk})
+        recent = [x for x in sorted_dates if x <= dk][-20:]
+        total = sum(1 for x in recent if x in hist)
+        consecutive = 0
+        for x in reversed(recent):
+            if x in hist:
+                consecutive += 1
+            else:
+                break
+        key = (sym, d)
+        is_new_map[key] = (total == 1)
+        consecutive_map[key] = consecutive
+        total_map[key] = total
+
+    keys = list(is_new_map.keys())
+    listing_df = pl.DataFrame({
+        "symbol": [k[0] for k in keys],
+        "date": [k[1] for k in keys],
+        "is_new": [is_new_map[k] for k in keys],
+        "consecutive_days": [consecutive_map[k] for k in keys],
+        "total_days": [total_map[k] for k in keys],
+    })
+
+    for col in ("is_new", "consecutive_days", "total_days"):
+        if col in all_df.columns:
+            all_df = all_df.drop(col)
+    all_df = all_df.join(listing_df, on=["symbol", "date"], how="left")
+    all_df = all_df.with_columns([
+        pl.col("is_new").fill_null(False),
+        pl.col("consecutive_days").fill_null(0),
+        pl.col("total_days").fill_null(0),
+    ])
+
+    if mtime is not None:
+        _LISTING_CACHE[path] = (mtime, all_df)
+    return all_df
+
+
+# 交易日集合缓存: cs_daily 变更签名 -> 交易日集合 (避免每次 rerun 重扫 154 个 CS 文件)
+_TRADING_DAYS_CACHE: dict = {}
+
+
+def _cs_daily_signature(cs_base: str) -> tuple:
+    """cs_daily 目录签名: (parquet 文件数, 最新 mtime), 用于交易日缓存失效"""
+    count = 0
+    max_mtime = 0.0
+    for root, _dirs, files in os.walk(cs_base):
+        for fn in files:
+            if fn.endswith(".parquet"):
+                count += 1
+                try:
+                    m = os.path.getmtime(os.path.join(root, fn))
+                    if m > max_mtime:
+                        max_mtime = m
+                except OSError:
+                    pass
+    return count, max_mtime
+
+
 def _load_trading_days() -> set[str]:
-    """从CS daily数据加载所有交易日"""
+    """从CS daily数据加载所有交易日 (按目录签名缓存, 数据变更自动失效)"""
     cs_base = PATHS["cs_daily"]
     if not os.path.exists(cs_base) or not os.path.isdir(cs_base):
         return set()
+
+    sig = _cs_daily_signature(cs_base)
+    cached = _TRADING_DAYS_CACHE.get(sig)
+    if cached is not None:
+        return cached
 
     trading_days = set()
     year_dirs = sorted([d for d in os.listdir(cs_base) if d.startswith("year=")])
@@ -89,6 +237,8 @@ def _load_trading_days() -> set[str]:
                             trading_days.add(str(d)[:10])
                     except Exception:
                         pass
+    _TRADING_DAYS_CACHE.clear()
+    _TRADING_DAYS_CACHE[sig] = trading_days
     return trading_days
 
 
@@ -106,23 +256,28 @@ def load_available_dates(source: str = "civilization") -> list[str]:
     dates = set()
     pred_base = PATHS["predictions"]
 
-    # 单文件 parquet 数据源（vanguard / v4 / v8）
+    # 单文件 parquet 数据源（vanguard / v4 / v8 / range_v11 / vtype / v21 / v2），按日期过滤
     single_file_sources = {
         "vanguard": PATHS["vanguard_top20"],
         "v4": PATHS["v4_top20"],
         "v8": PATHS["v8_top20"],
         "cross_mp": PATHS["cross_mp_top20"],
         "reversal": PATHS["reversal_top20"],
+        "range_v11": PATHS["range_v11_top20"],
+        "vtype": PATHS["vtype_top20"],
+        "v21": PATHS["v21_top20"],
+        "v2": PATHS["v2_top20"],
     }
     if source in single_file_sources:
         path = single_file_sources[source]
         if os.path.exists(path):
             try:
-                df = pl.read_parquet(path, columns=["date"])
-                for d in df["date"].unique().to_list():
-                    ds = str(d)[:10]
-                    if "-" in ds:
-                        dates.add(ds)
+                df = _cached_read_parquet(path)
+                if df is not None:
+                    for d in df["date"].unique().to_list():
+                        ds = str(d)[:10]
+                        if "-" in ds:
+                            dates.add(ds)
             except Exception:
                 pass
         return sorted(dates, reverse=True)
@@ -187,6 +342,51 @@ def load_available_dates(source: str = "civilization") -> list[str]:
     return sorted(dates, reverse=True)
 
 
+# ===================================================================
+# Empty Pick Markers — 当日已预测但无符合条件选股的日期
+# ===================================================================
+# source → marker 子目录映射 (与 trainhub._write_empty_pick_marker 一致)
+_EMPTY_MARKER_SOURCE_MAP = {
+    "v21":         "v21",
+    "acos21_mp":   "v21",
+    "reversal":    "reversal",
+    "vtype":       "vtype",
+    "cross_mp":    "cross_mp",
+    "range_v11":   "range_v11",
+    "v2":          "v2",
+    "v4":          "v4",
+    "v8":          "v8",
+    "vanguard":    "vanguard",
+    "smart_gated": "smart_gated",
+}
+
+
+def load_empty_pick_dates(source: str) -> set[str]:
+    """加载指定 source 已标记为"已预测但无符合条件选股"的日期集合.
+
+    Args:
+        source: 数据源 key (v21/reversal/vtype/cross_mp/range_v11/v2/v4/v8/vanguard/smart_gated)
+
+    Returns:
+        日期字符串集合 (YYYY-MM-DD), 无标记文件时返回空集合
+    """
+    sub = _EMPTY_MARKER_SOURCE_MAP.get(source)
+    if sub is None:
+        return set()
+    marker_dir = os.path.join(_STORAGE, "predictions", "empty_markers", sub)
+    if not os.path.isdir(marker_dir):
+        return set()
+    dates = set()
+    for fname in os.listdir(marker_dir):
+        # 文件名格式: YYYY-MM-DD.json
+        if fname.endswith(".json") and len(fname) == 15:
+            try:
+                dates.add(fname[:-5])  # 去掉 .json
+            except Exception:
+                pass
+    return dates
+
+
 def load_top20(date_str: str, source: str = "civilization") -> Optional[pl.DataFrame]:
     """加载指定日期的Top20数据
 
@@ -199,19 +399,29 @@ def load_top20(date_str: str, source: str = "civilization") -> Optional[pl.DataF
 
     df = None
 
-    # 单文件 parquet 数据源（vanguard / v4 / v8），按日期过滤
+    # 单文件 parquet 数据源（vanguard / v4 / v8 / range_v11 / vtype / v21 / v2），按日期过滤
     single_file_sources = {
         "vanguard": PATHS["vanguard_top20"],
         "v4": PATHS["v4_top20"],
         "v8": PATHS["v8_top20"],
         "cross_mp": PATHS["cross_mp_top20"],
         "reversal": PATHS["reversal_top20"],
+        "range_v11": PATHS["range_v11_top20"],
+        "vtype": PATHS["vtype_top20"],
+        "v21": PATHS["v21_top20"],
+        "v2": PATHS["v2_top20"],
     }
     if source in single_file_sources:
         path = single_file_sources[source]
         if os.path.exists(path):
             try:
-                all_df = pl.read_parquet(path)
+                all_df = _cached_read_parquet(path)
+                if all_df is None:
+                    return None
+                # 上榜天数统一自动补齐：若文件缺少 is_new/consecutive_days/total_days
+                # （部分物种 replay 未写入），则根据全量 replay 数据自动计算
+                if not {"is_new", "consecutive_days", "total_days"}.issubset(all_df.columns):
+                    all_df = _ensure_listing_days(path, all_df)
                 if "date" in all_df.columns:
                     date_col = all_df["date"]
                     if date_col.dtype == pl.Date:
@@ -300,6 +510,171 @@ def load_top20(date_str: str, source: str = "civilization") -> Optional[pl.DataF
             pass
 
     return df
+
+
+# ===================================================================
+# 跨类别共振 (Cross-Category Resonance)
+# ===================================================================
+# 文明类别映射 — 用于跨类别共振高亮
+#   trend:     趋势/动量/突破类 (v21, cross_mp, range_v11, v2, v4, v8, vanguard)
+#   reversal:  逆势/反转类 (reversal, vtype)
+# 注: smart_gated 是元文明 (融合 trend 物种), 与 trend 天然高度重叠,
+#     纳入共振检测会导致 trend 类视图整表高亮, 失去筛选意义, 故排除.
+SOURCE_CATEGORY = {
+    "v21": "trend",
+    "cross_mp": "trend",
+    "range_v11": "trend",
+    "v2": "trend",
+    "v4": "trend",
+    "v8": "trend",
+    "vanguard": "trend",
+    "reversal": "reversal",
+    "vtype": "reversal",
+}
+
+# 共振检测使用的 source → parquet 路径 (与 load_top20 single_file_sources 一致)
+# smart_gated 不参与 (元文明天然与其他文明重复)
+_RESONANCE_SOURCE_PATHS = {
+    "v21": PATHS["v21_top20"],
+    "cross_mp": PATHS["cross_mp_top20"],
+    "range_v11": PATHS["range_v11_top20"],
+    "v2": PATHS["v2_top20"],
+    "v4": PATHS["v4_top20"],
+    "v8": PATHS["v8_top20"],
+    "vanguard": PATHS["vanguard_top20"],
+    "reversal": PATHS["reversal_top20"],
+    "vtype": PATHS["vtype_top20"],
+}
+
+# cross_mp alpha 共振伙伴 — 回测证明 cross_mp 与这 4 个 trend 文明同时选中股票
+# T+5 收益 +2.6%~+4.6%, 是最强 alpha 组合核 (见 sandbox/debug/civ_resonance_backtest.py)
+CROSS_MP_ALPHA_PARTNERS = ("v2", "v4", "v8", "vanguard")
+
+
+def load_cross_mp_alpha_resonance(date_str: str, current_source: str) -> set[str]:
+    """加载跨周期 alpha 共振 symbol 集合 — cross_mp 与 v2/v4/v8/vanguard 之间互选的股票.
+
+    回测证明: cross_mp (跨周期元文明) 与 v2/v4/v8/vanguard 同日同时选中的股票 T+5 平均
+    收益 +2.6%~+4.6% (cross_mp+v4 最高 +4.58%), 显著优于其它组合. 此函数用于前端 top20
+    列表以金色高亮这类 alpha 共振股票.
+
+    规则:
+      - current_source == "cross_mp": 返回当日被 v2/v4/v8/vanguard 任一选中的 symbol 集合
+      - 其它 source: 返回当日被 cross_mp 选中的 symbol 集合
+        (即"在任何文明列表中, 被 cross_mp 同时选中"的股票)
+
+    与 load_cross_category_resonance 的区别:
+      - 后者按类别(trend/reversal)互跨检测, 频率稀少 (~0.3%)
+      - 本函数聚焦 cross_mp 这一具体 alpha 核心的共振伙伴, alpha 信号更强
+
+    Args:
+        date_str: 日期字符串 YYYY-MM-DD
+        current_source: 当前展示的 source key (如 "v21" / "cross_mp" / "v4")
+
+    Returns:
+        alpha 共振 symbol 集合 (str). 无共振或加载失败时返回空集合.
+    """
+    if current_source == "cross_mp":
+        partners = CROSS_MP_ALPHA_PARTNERS
+    else:
+        partners = ("cross_mp",)
+
+    try:
+        target_d = date.fromisoformat(date_str)
+    except Exception:
+        return set()
+
+    resonance: set[str] = set()
+    for src in partners:
+        path = _RESONANCE_SOURCE_PATHS.get(src)
+        if not path or not os.path.exists(path):
+            continue
+        try:
+            all_df = _cached_read_parquet(path)
+            if all_df is None or all_df.is_empty():
+                continue
+            if "date" not in all_df.columns or "symbol" not in all_df.columns:
+                continue
+            date_col = all_df["date"]
+            if date_col.dtype == pl.Date and target_d is not None:
+                day_df = all_df.filter(pl.col("date") == target_d)
+            elif date_col.dtype == pl.Datetime and target_d is not None:
+                day_df = all_df.filter(pl.col("date").cast(pl.Date) == target_d)
+            else:
+                day_df = all_df.filter(
+                    pl.col("date").cast(pl.Utf8).str.slice(0, 10) == date_str
+                )
+            if day_df.is_empty():
+                continue
+            if "rank" in day_df.columns:
+                day_df = day_df.filter(pl.col("rank") <= 20)
+            elif "score" in day_df.columns and day_df.height > 20:
+                day_df = day_df.sort("score", descending=True).head(20)
+            if not day_df.is_empty():
+                resonance.update(day_df["symbol"].to_list())
+        except Exception:
+            continue
+    return resonance
+
+
+def load_cross_category_resonance(date_str: str, current_source: str) -> set[str]:
+    """加载跨类别共振股票集合 — 在指定日期下, 被不同类别的其他文明也选中的 symbol.
+
+    类别定义见 SOURCE_CATEGORY (trend / reversal / meta). 同类文明的选股不算共振.
+
+    Args:
+        date_str: 日期字符串 YYYY-MM-DD
+        current_source: 当前展示的物种 source key (如 "v21" / "reversal" / "smart_gated")
+
+    Returns:
+        跨类别共振 symbol 集合 (str). 无共振或加载失败时返回空集合.
+    """
+    current_cat = SOURCE_CATEGORY.get(current_source)
+    if current_cat is None:
+        return set()
+
+    try:
+        target_d = date.fromisoformat(date_str)
+    except Exception:
+        target_d = None
+
+    resonance: set[str] = set()
+    for other_src, path in _RESONANCE_SOURCE_PATHS.items():
+        if other_src == current_source:
+            continue
+        other_cat = SOURCE_CATEGORY.get(other_src)
+        if other_cat is None or other_cat == current_cat:
+            continue  # 同类文明跳过
+        if not os.path.exists(path):
+            continue
+        try:
+            all_df = _cached_read_parquet(path)
+            if all_df is None or all_df.is_empty():
+                continue
+            if "date" not in all_df.columns or "symbol" not in all_df.columns:
+                continue
+            # 按日期过滤
+            date_col = all_df["date"]
+            if date_col.dtype == pl.Date and target_d is not None:
+                day_df = all_df.filter(pl.col("date") == target_d)
+            elif date_col.dtype == pl.Datetime and target_d is not None:
+                day_df = all_df.filter(pl.col("date").cast(pl.Date) == target_d)
+            else:
+                day_df = all_df.filter(
+                    pl.col("date").cast(pl.Utf8).str.slice(0, 10) == date_str
+                )
+            if day_df.is_empty():
+                continue
+            # 只取 rank <= 20 (如有 rank 列); 否则按 score 取 top20
+            if "rank" in day_df.columns:
+                day_df = day_df.filter(pl.col("rank") <= 20)
+            elif "score" in day_df.columns and day_df.height > 20:
+                day_df = day_df.sort("score", descending=True).head(20)
+            if not day_df.is_empty():
+                resonance.update(day_df["symbol"].to_list())
+        except Exception:
+            continue
+    return resonance
 
 
 def _rebuild_top20_from_log(date_str: str) -> Optional[pl.DataFrame]:
@@ -494,43 +869,130 @@ def _load_raw_close_for_date(target_date, symbols: list[str]) -> dict[str, float
     return result
 
 
+# 全市场最新收盘价缓存: dir_mtime -> dict{code:close}
+_RAW_LATEST_CLOSES_CACHE: dict = {}
+# 全市场指定日期收盘价缓存: (dir_mtime, date_str) -> dict{code:close}
+_RAW_DATE_CLOSES_CACHE: dict = {}
+# 最新收盘价 map 磁盘缓存路径 (raw_daily 最新 mtime 签名)
+_LATEST_CLOSES_CACHE_DIR = os.path.join(_STORAGE, "cache", "latest_closes")
+_LATEST_CLOSES_CACHE_PATH = os.path.join(_LATEST_CLOSES_CACHE_DIR, "latest_closes.parquet")
+
+
+def _raw_dir_mtime() -> float:
+    """raw_daily 目录最新 mtime, 用于缓存失效 (新增/更新 txt 会改变目录 mtime)"""
+    raw_dir = PATHS["raw_daily"]
+    try:
+        entries = os.scandir(raw_dir)
+    except OSError:
+        return 0.0
+    m = 0.0
+    for e in entries:
+        try:
+            if e.stat().st_mtime > m:
+                m = e.stat().st_mtime
+        except OSError:
+            pass
+    entries.close()
+    return m
+
+
+# 最新收盘价扫描仅读取每个 txt 末尾若干字节 (最新记录在文件尾部).
+# 原实现 readlines() 把每只股票整份历史(平均~110KB)读进内存, 5245 只 → 首次访问 20-30s.
+_TAIL_BYTES = 16384
+
+
+def _read_tail_lines(fp: str, tail_bytes: int = _TAIL_BYTES) -> list:
+    """读取文本文件末尾若干字节并按行切分 (GBK, 忽略被截断的首行)"""
+    size = os.path.getsize(fp)
+    with open(fp, "rb") as f:
+        if size > tail_bytes:
+            f.seek(size - tail_bytes)
+        data = f.read()
+    return data.decode("gbk", errors="ignore").splitlines()
+
+
+def _scan_latest_closes_map() -> dict:
+    """遍历 raw_daily 全市场 txt, 解析最新有效收盘价 map (供磁盘/内存缓存)
+
+    仅读取文件尾部 (最新记录位于末尾), 避免全量读入造成首次访问卡顿.
+    """
+    raw_dir = PATHS["raw_daily"]
+    out = {}
+    for fname in os.listdir(raw_dir):
+        if not fname.endswith(".txt"):
+            continue
+        code_part = fname.split("#")[1].replace(".txt", "") if "#" in fname else ""
+        fp = os.path.join(raw_dir, fname)
+        try:
+            lines = _read_tail_lines(fp)
+        except Exception:
+            continue
+        last_line = None
+        for line in reversed(lines):
+            line = line.strip()
+            if line and not line.startswith("#") and "/" in line:
+                tmp = line.split("\t")
+                if len(tmp) < 5:
+                    tmp = line.split(",")
+                if len(tmp) >= 6:
+                    try:
+                        if float(tmp[5]) == 0:
+                            continue
+                    except (ValueError, IndexError):
+                        pass
+                last_line = line
+                break
+        if last_line:
+            parts = last_line.split("\t")
+            if len(parts) < 5:
+                parts = last_line.split(",")
+            if len(parts) >= 5:
+                try:
+                    out[code_part] = float(parts[4])
+                except (ValueError, IndexError):
+                    pass
+    return out
+
+
 def load_latest_closes(symbols: list[str]) -> dict[str, float]:
-    """加载最新收盘价 — 从raw daily数据获取"""
+    """加载最新收盘价 — 从raw daily数据获取 (内存 + 磁盘双缓存, 避免每次点击日期重新遍历全市场)"""
     result = {}
     raw_dir = PATHS["raw_daily"]
     if not os.path.exists(raw_dir):
         return result
 
-    symbol_set = set(symbols)
-    for fname in os.listdir(raw_dir):
-        if not fname.endswith(".txt"):
-            continue
-        code_part = fname.split("#")[1].replace(".txt", "") if "#" in fname else ""
-        if code_part not in symbol_set:
-            continue
-
-        fp = os.path.join(raw_dir, fname)
+    mtime = _raw_dir_mtime()
+    cached = _RAW_LATEST_CLOSES_CACHE.get(mtime)
+    if cached is None:
+        cached = {}
+        # 1) 磁盘缓存 (按 raw_daily 最新 mtime 签名): 重启后免重建
+        disk_path = _LATEST_CLOSES_CACHE_PATH
         try:
-            with open(fp, "r", encoding="gbk") as f:
-                lines = f.readlines()
-            last_line = None
-            for line in reversed(lines):
-                line = line.strip()
-                if line and not line.startswith("#") and "/" in line:
-                    last_line = line
-                    break
-            if last_line:
-                parts = last_line.split("\t")
-                if len(parts) < 5:
-                    parts = last_line.split(",")
-                if len(parts) >= 5:
-                    try:
-                        result[code_part] = float(parts[4])
-                    except (ValueError, IndexError):
-                        pass
+            if os.path.exists(disk_path):
+                meta = pl.read_parquet(disk_path).to_dict(as_series=False)
+                if float(meta.get("mtime", [0])[0]) == mtime:
+                    cached = {k: float(v) for k, v in zip(meta["symbol"], meta["close"])}
         except Exception:
-            continue
-
+            cached = {}
+        # 2) 内存/磁盘缓存未命中 → 全市场扫描
+        if not cached:
+            cached = _scan_latest_closes_map()
+            _RAW_LATEST_CLOSES_CACHE[mtime] = cached
+            try:
+                os.makedirs(_LATEST_CLOSES_CACHE_DIR, exist_ok=True)
+                pl.DataFrame({"mtime": [mtime] * len(cached),
+                              "symbol": list(cached.keys()),
+                              "close": list(cached.values())}).write_parquet(
+                    os.path.join(_LATEST_CLOSES_CACHE_DIR, ".latest.tmp"))
+                os.replace(os.path.join(_LATEST_CLOSES_CACHE_DIR, ".latest.tmp"), disk_path)
+            except Exception:
+                pass
+        _RAW_LATEST_CLOSES_CACHE[mtime] = cached
+    symbol_set = set(symbols)
+    for c in symbol_set:
+        v = cached.get(c)
+        if v is not None:
+            result[c] = v
     return result
 
 
@@ -620,25 +1082,28 @@ def load_species_registry(source: str = "civilization") -> pl.DataFrame:
             "active": [True],
         })
     if source == "cross_mp":
-        # P9 跨周期物种 — 4 个动量/突破物种 (2026-07-08 重构, 向强势突破倾斜)
-        _zh = {
+        # P9 跨周期文明 — 元文明 CIV_CROSS_MP, 内部融合 4 个子物种
+        # 注: species_id 统一为 CIV_CROSS_MP (文明唯一标识), sub_species_id 记录子物种来源
+        _sub_zh = {
             "SP_TREND_VOLDRY": "趋势缩量蓄势",
             "SP_BREAKOUT_PULLBACK": "突破回撤买点",
             "SP_TREND_DIP": "趋势回撤买点",
             "SP_VOL_BREAKOUT": "量能突破",
         }
-        _desc = {
+        _sub_desc = {
             "SP_TREND_VOLDRY": "日线趋势上升/强势 + 60min成交量萎缩 → 蓄势待发",
             "SP_BREAKOUT_PULLBACK": "日线突破低位 + 60min超卖/下行 → 突破后回撤入场",
             "SP_TREND_DIP": "日线趋势上升 + 60min因子超卖 → 上升趋势中的回撤买点",
             "SP_VOL_BREAKOUT": "日线成交量突破/上升 + 60min超卖/下行 → 量价配合突破",
         }
         return pl.DataFrame({
-            "species_id": list(_zh.keys()),
-            "species_name": list(_zh.values()),
-            "strategy_type": list(_zh.keys()),
+            "species_id": ["CIV_CROSS_MP"] * 4,
+            "sub_species_id": list(_sub_zh.keys()),
+            "species_name": ["跨周期 (元文明)"] * 4,
+            "sub_species_name": list(_sub_zh.values()),
+            "strategy_type": list(_sub_zh.keys()),
             "semantic_label": ["momentum", "breakout", "momentum", "breakout"],
-            "semantic_description": list(_desc.values()),
+            "semantic_description": list(_sub_desc.values()),
             "genome_ids": [""] * 4,
             "active": [True] * 4,
         })
@@ -1065,6 +1530,131 @@ def load_sell_signals(selected_date: str) -> Optional[pl.DataFrame]:
     return result
 
 
+# ===================================================================
+# Pattern Advisor 个股形态分析
+# ===================================================================
+
+_PATTERN_DAILY_PATH = os.path.join(_STORAGE, "predictions", "pattern_advisor", "pattern_advisor_daily.parquet")
+_PATTERN_BT_PATH = os.path.join(_SANDBOX, "experiments", "pattern_advisor_backtest.parquet")
+_DIRECTION_PRED_ROOT = os.path.join(_STORAGE, "predictions", "direction_pred")
+
+
+def load_direction_pred(date_str: str) -> Optional[pl.DataFrame]:
+    """加载指定日期的预计算方向预测 (LightGBM 426特征模型, 2026-01~09 批量预计算)
+
+    Args:
+        date_str: 日期 YYYY-MM-DD
+
+    Returns:
+        [symbol, up, flat, down, dir, dir_p] 或 None (该日无预计算/文件缺失)
+    """
+    fname = date_str.replace("-", "") + ".parquet"
+    path = os.path.join(_DIRECTION_PRED_ROOT, fname)
+    df = _cached_read_parquet(path)
+    if df is None or df.is_empty():
+        return None
+    keep = [c for c in ("symbol", "up", "flat", "down", "dir", "dir_p") if c in df.columns]
+    return df.select(keep)
+
+
+def _finalize_pattern_day(df: pl.DataFrame, symbols: Optional[list[str]] = None) -> Optional[pl.DataFrame]:
+    """统一输出列整理: 过滤 + 名称补齐 + 预计算方向预测join + 选择列"""
+    if symbols:
+        df = df.filter(pl.col("symbol").is_in(symbols))
+    if df.is_empty():
+        return None
+
+    # 名称补齐 (回测重放无 name 列)
+    if "name" not in df.columns or df["name"].null_count() == len(df):
+        name_map = _load_symbol_name_map()
+        df = df.with_columns(
+            pl.col("symbol").map_elements(lambda s: name_map.get(s, ""), return_dtype=pl.Utf8).alias("name")
+        )
+
+    # 预计算方向预测 join (LightGBM 426特征; 文件缺失/无覆盖则该日无该列)
+    try:
+        d0 = df["date"].first()
+        if d0 is not None:
+            dstr = str(d0)[:10] if isinstance(d0, str) else d0.strftime("%Y-%m-%d")
+            dp = load_direction_pred(dstr)
+            if dp is not None and not dp.is_empty():
+                df = df.join(dp, on="symbol", how="left")
+    except Exception:
+        pass
+
+    out_cols = ["date", "symbol", "name", "pattern", "sub_pattern", "action",
+                "confidence", "score", "evidence", "regime", "ind_q", "con_q", "board_mult",
+                "ind_trend_score", "ind_trend_dir", "con_trend_score", "con_trend_dir",
+                "close", "daily_ret", "ret_5d", "ret_10d", "bench_5d", "bench_10d",
+                "up", "flat", "down", "dir", "dir_p"]
+    avail = [c for c in out_cols if c in df.columns]
+    return df.select(avail)
+
+
+def load_pattern_dates() -> list:
+    """返回 pattern_advisor 可用分析日期 (每日预测 + 全量回测历史), 倒序 YYYY-MM-DD
+
+    日历模块用: 2022~ 全量回测重放覆盖历史交易日, 最新交易日取每日预测.
+    """
+    all_dates = set()
+    for path in (_PATTERN_DAILY_PATH, _PATTERN_BT_PATH):
+        df = _cached_read_parquet(path)
+        if df is None or df.is_empty() or "date" not in df.columns:
+            continue
+        if df["date"].dtype == pl.Date:
+            all_dates.update(df["date"].dt.strftime("%Y-%m-%d").unique().to_list())
+        else:
+            all_dates.update(df["date"].cast(pl.Utf8).str.slice(0, 10).unique().to_list())
+    return sorted(all_dates, reverse=True)
+
+
+def load_pattern_analysis(date_str: str, symbols: Optional[list[str]] = None) -> Optional[pl.DataFrame]:
+    """加载指定日期的个股形态分析结果 (四档建议)
+
+    数据来源:
+      - 最新交易日: storage/predictions/pattern_advisor/pattern_advisor_daily.parquet (每日预测)
+      - 历史交易日: sandbox/experiments/pattern_advisor_backtest.parquet (全量回测重放 2022~)
+
+    Args:
+        date_str: 日期 YYYY-MM-DD
+        symbols: 可选股票代码过滤
+
+    返回列: date, symbol, name, pattern, sub_pattern, action, confidence,
+            evidence, regime, ind_q, con_q, board_mult, ind_trend_score,
+            close, daily_ret, (历史日另含 ret_5d/ret_10d/bench_5d/bench_10d)
+    """
+    df = _cached_read_parquet(_PATTERN_DAILY_PATH)
+    if df is not None and not df.is_empty() and "date" in df.columns:
+        if df["date"].dtype == pl.Date:
+            df = df.with_columns(pl.col("date").dt.strftime("%Y-%m-%d").alias("date"))
+        else:
+            df = df.with_columns(pl.col("date").cast(pl.Utf8).str.slice(0, 10).alias("date"))
+        df = df.filter(pl.col("date") == date_str)
+        if not df.is_empty():
+            return _finalize_pattern_day(df, symbols)
+
+    # 历史交易日回退: 回测重放数据 (无 name, 补名称; 含 T+5/T+10 真实后视收益)
+    df = _cached_read_parquet(_PATTERN_BT_PATH)
+    if df is None or df.is_empty() or "date" not in df.columns:
+        return None
+    if df["date"].dtype == pl.Date:
+        df = df.with_columns(pl.col("date").dt.strftime("%Y-%m-%d").alias("date"))
+    else:
+        df = df.with_columns(pl.col("date").cast(pl.Utf8).str.slice(0, 10).alias("date"))
+    df = df.filter(pl.col("date") == date_str)
+    if df.is_empty():
+        return None
+    return _finalize_pattern_day(df, symbols)
+
+
+def load_pattern_backtest() -> Optional[pl.DataFrame]:
+    """加载形态×action×regime 回测样本 (pattern_advisor_backtest.parquet)"""
+    df = _cached_read_parquet(_PATTERN_BT_PATH)
+    if df is None or df.is_empty():
+        return None
+    return df
+
+
 def search_stock(keyword: str) -> Optional[pl.DataFrame]:
     """搜索股票：根据代码或名称关键词，查找该股票在 ACOS V2、ACOS 2.1、Vanguard、V4、V8 的上榜记录
 
@@ -1215,8 +1805,10 @@ def search_stock(keyword: str) -> Optional[pl.DataFrame]:
                 if not matched.is_empty():
                     if "rank" in matched.columns:
                         matched = matched.filter(pl.col("rank") <= 20)
-                    # 物种中文名映射 (2026-07-08 重构: 4 动量/突破物种)
-                    _sp_zh = {
+                    # 子物种中文名映射 (2026-07-08 重构: 4 动量/突破子物种)
+                    # 注: cross_mp 是元文明, species_id 统一为 CIV_CROSS_MP
+                    #     sub_species_id 记录子物种来源 (兼容旧数据: 旧 schema species_id 即子物种 ID)
+                    _sub_sp_zh = {
                         "SP_TREND_VOLDRY": "趋势缩量蓄势",
                         "SP_BREAKOUT_PULLBACK": "突破回撤买点",
                         "SP_TREND_DIP": "趋势回撤买点",
@@ -1224,13 +1816,14 @@ def search_stock(keyword: str) -> Optional[pl.DataFrame]:
                     }
                     for row in matched.iter_rows(named=True):
                         raw_date = str(row.get("date", ""))[:10]
-                        sp_id = row.get("species_id", "")
+                        # 优先从 sub_species_id 读取子策略, 旧数据回退到 species_id
+                        sub_sp = row.get("sub_species_id") or row.get("species_id", "")
                         results.append({
                             "symbol": row.get("symbol", ""),
                             "name": row.get("name", name_map.get(row.get("symbol", ""), "")),
                             "date": raw_date,
                             "source": "P9",
-                            "detail": _sp_zh.get(sp_id, sp_id or "跨周期"),
+                            "detail": _sub_sp_zh.get(sub_sp, sub_sp or "跨周期"),
                             "close": row.get("pick_close"),
                         })
         except Exception:

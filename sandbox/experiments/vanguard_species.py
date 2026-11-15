@@ -42,7 +42,7 @@ HUNTER_WEIGHTS = {
 # Vanguard 评分权重配置
 # ============================================================
 
-# 1. 量价孕育事件 — 量在价先
+# 1. 量价孕育事件 — 量在价先（第三轮 IC 分析优化版）
 GESTATION_EVENTS = {
     "mavol5_x_mavol35_golden": 3.0,
     "vol_x_mavol5_golden": 2.5,
@@ -56,7 +56,14 @@ GESTATION_EVENTS = {
     "mavol5_FALLING": -1.0,
     "vol_DRY": -1.5,
     "vol_DECLINE": -1.0,
-    "vol_CLIMAX": -0.5,
+    # 第三轮 IC 分析: vol_CLIMAX 反向 (T+5 ret=-0.0237, T+10 ret=-0.0401, p=0.000)
+    "vol_CLIMAX": -2.0,
+    # 第三轮 IC 分析: vol_SURGE_to_CLIMAX 反向 (T+10 ret=-0.0494, p=0.014)
+    "vol_SURGE_to_CLIMAX": -2.0,
+    # 第三轮 IC 分析: mavol35_FALLING_to_NEUTRAL 反向 (T+5 ret=-0.0257, T+10 ret=-0.0413, p=0.001)
+    "mavol35_FALLING_to_NEUTRAL": -2.0,
+    # 第三轮 IC 分析: mavol5_NEUTRAL_to_RISING 反向 (T+10 ret=-0.0217)
+    "mavol5_NEUTRAL_to_RISING": -1.0,
 }
 
 # 2. 形态准备事件 — 布林收窄+KDJ回升+突破
@@ -76,7 +83,7 @@ SETUP_EVENTS = {
     "band_width_EXPANDING": -0.3,
 }
 
-# 3. 状态转变事件 — 因子从弱转强
+# 3. 状态转变事件 — 因子从弱转强（第三轮 IC 分析优化版）
 TRANSITION_EVENTS = {
     "dif_NEGATIVE_to_NEUTRAL": 2.0,
     "macd_NEGATIVE_to_NEUTRAL": 1.5,
@@ -104,6 +111,16 @@ TRANSITION_EVENTS = {
     "jqd_WEAK_to_NEUTRAL": 0.8,
     "d_NEUTRAL_to_OVERBOUGHT": 1.0,
     "d_OVERSOLD_to_NEUTRAL": 1.0,
+    # === 第三轮 反向过滤事件 (T+5/T+10 显著为负) ===
+    # dea_brk_0_up: T+5 ret=-0.0167, T+10 ret=-0.0237, p=0.010
+    "dea_brk_0_up": -2.0,
+    # j_brk_100_down: T+10 ret=-0.0308
+    "j_brk_100_down": -1.5,
+    # j_EXTREME_HIGH_to_NEUTRAL: T+10 ret=-0.0308
+    "j_EXTREME_HIGH_to_NEUTRAL": -1.5,
+    # jqd_WEAK_to_NEUTRAL 反向 (虽然上面为正，但IC分析显示反向，调整)
+    # mavol5_FALLING_to_NEUTRAL: T+10 ret=-0.0205, p=0.016
+    "mavol5_FALLING_to_NEUTRAL": -1.0,
 }
 
 # 4. 突破事件 — 价格/指标突破关键位
@@ -151,6 +168,41 @@ MOMENTUM_LOOKBACK_LONG = 5    # 中期动量
 SPECIES_ID = "SP_VANGUARD"
 SPECIES_NAME = "先锋排名动量"
 SOURCE = "vanguard"
+
+
+def load_params() -> dict:
+    """从 species_param_store 加载当前激活参数到模块全局变量
+
+    自动进化系统 (species_optimizer) 通过修改 storage/species_params/active/vanguard.json
+    调整这些参数, 本函数在 predict/replay 入口处调用以同步最新参数.
+    """
+    global BUCKET_B_SIZE, BUCKET_B_POOL_SIZE
+    global W_B_PREDICTED, W_B_BREADTH, W_B_LEADING
+    global MOMENTUM_LOOKBACK_SHORT, MOMENTUM_LOOKBACK_LONG
+
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        params = load_active_params("vanguard")
+        BUCKET_B_SIZE = params.get("bucket_b_size", BUCKET_B_SIZE)
+        BUCKET_B_POOL_SIZE = params.get("bucket_b_pool_size", BUCKET_B_POOL_SIZE)
+        W_B_PREDICTED = params.get("w_b_predicted", W_B_PREDICTED)
+        W_B_BREADTH = params.get("w_b_breadth", W_B_BREADTH)
+        W_B_LEADING = params.get("w_b_leading", W_B_LEADING)
+        MOMENTUM_LOOKBACK_SHORT = params.get("momentum_lookback_short", MOMENTUM_LOOKBACK_SHORT)
+        MOMENTUM_LOOKBACK_LONG = params.get("momentum_lookback_long", MOMENTUM_LOOKBACK_LONG)
+        return params
+    except Exception:
+        return {
+            "bucket_b_size": BUCKET_B_SIZE, "bucket_b_pool_size": BUCKET_B_POOL_SIZE,
+            "w_b_predicted": W_B_PREDICTED, "w_b_breadth": W_B_BREADTH,
+            "w_b_leading": W_B_LEADING,
+            "momentum_lookback_short": MOMENTUM_LOOKBACK_SHORT,
+            "momentum_lookback_long": MOMENTUM_LOOKBACK_LONG,
+        }
+
+
+# 模块加载时同步一次参数
+load_params()
 
 
 # ============================================================
@@ -700,6 +752,9 @@ def predict_vanguard(date_key: str, n: int = 20) -> Optional[pl.DataFrame]:
         DataFrame: [symbol, name, score, rank, species_id, source,
                     hunter_rank, rank_momentum_3d, rank_momentum_5d, leading_events, bucket]
     """
+    # 同步自动进化参数
+    load_params()
+
     from engines.universe.symbol_name_map import SymbolNameMap
     from trainer.civilization.civilization_runtime import CivilizationRuntime
 
@@ -712,6 +767,16 @@ def predict_vanguard(date_key: str, n: int = 20) -> Optional[pl.DataFrame]:
     target_dt = date_type(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
     cs_today = cs_df.filter(pl.col("date") == target_dt)
     cs_today = CivilizationRuntime._filter_by_universe(cs_today, date_key)
+    if cs_today.is_empty():
+        return None
+
+    # 排除垃圾股 (<3元) — 从 raw daily 加载 close 并过滤
+    raw_daily_path = PathGuard.get_raw_path("daily", target_dt.year, target_dt.month)
+    raw_file = raw_daily_path / "data.parquet"
+    if raw_file.exists():
+        close_lookup = pl.read_parquet(str(raw_file), columns=["symbol", "date", "close"])
+        close_lookup = close_lookup.filter(pl.col("date") == target_dt).select(["symbol", "close"])
+        cs_today = cs_today.join(close_lookup, on="symbol", how="left").filter(pl.col("close") > 3).drop("close")
     if cs_today.is_empty():
         return None
 

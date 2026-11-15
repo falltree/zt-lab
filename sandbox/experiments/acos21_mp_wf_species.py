@@ -428,10 +428,12 @@ def replay_acos21_mp_wf(start_date_str: str = "2025-01-01",
     print(f"\n[完成] 总行数: {len(final)}, 交易日数: {final['date'].n_unique()}")
     print(f"  Regime 分布: strong={regime_stats['strong']}, neutral={regime_stats['neutral']}, weak={regime_stats['weak']}")
 
-    # 保存
+    # 保存 (增量合并: 仅替换本次 replay 日期段, 保留其余历史数据)
+    from sandbox.experiments.top20_store import merge_replay_result
+    final = merge_replay_result(WF_PRODUCTION_OUTPUT_PATH, final)
     final = final.sort(["date", "rank"])
     final.write_parquet(str(WF_PRODUCTION_OUTPUT_PATH))
-    print(f"  保存至: {WF_PRODUCTION_OUTPUT_PATH}")
+    print(f"  保存至: {WF_PRODUCTION_OUTPUT_PATH} ({len(final)} 行, {final['date'].n_unique()} 交易日)")
 
     # 评估
     closes = load_close_prices(start_dt, end_dt)

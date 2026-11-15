@@ -27,8 +27,12 @@ trainhub 命令:
 
 输出:
   sandbox/experiments/cross_mp_top20.parquet
-  schema: [date, symbol, name, rank, score, species_id, source,
+  schema: [date, symbol, name, rank, score, species_id, sub_species_id, source,
            is_new, consecutive_days, total_days, norm_score, species_score]
+
+  注: species_id 统一为 SP_CROSS_MP (父物种 ID, 唯一标识)
+      sub_species_id 记录子策略来源 (SP_TREND_VOLDRY / SP_BREAKOUT_PULLBACK / SP_TREND_DIP / SP_VOL_BREAKOUT)
+      这是元物种设计, 子策略不是独立物种, 不在 species_registry 中单独注册
 """
 import sys
 sys.path.insert(0, "/home/falltree/zt-lab")
@@ -78,10 +82,44 @@ PROJECT_ROOT = Path("/home/falltree/zt-lab")
 OUTPUT_PATH = PROJECT_ROOT / "sandbox" / "experiments" / "cross_mp_top20.parquet"
 SPECIES_DEF_PATH = _MP_NATIVE / "cross_species_definition.parquet"
 SOURCE = "cross_mp"
-SPECIES_ID = "SP_CROSS_MP"
+SPECIES_ID = "CIV_CROSS_MP"  # 文明 ID (跨周期文明)
+# 注: sub_species_id 字段记录子物种 ID (SP_TREND_VOLDRY 等)
 
 WARMUP_DAYS = 200  # 日线 rolling 120 + 60min rolling 20 + 缓冲
 LISTING_WINDOW = 20  # 上榜天数滑动窗口 (与 v4/v8 一致)
+
+
+# ============== 自动进化参数加载 ==============
+# 可调参数 (与 species_param_store.py 的 schema 对应)
+SCORE_THRESHOLD = 1e-6  # 得分过滤阈值 (替代硬编码)
+TOP_N_CROSS_MP = 20     # 每日输出股票数
+
+
+def load_params() -> dict:
+    """从 species_param_store 加载当前激活参数到模块全局变量
+
+    自动进化系统 (species_optimizer) 通过修改 storage/species_params/active/cross_mp.json
+    调整这些参数, 本函数在 predict/replay 入口处调用以同步最新参数.
+    """
+    global TOP_N_CROSS_MP, SCORE_THRESHOLD, LISTING_WINDOW
+
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        params = load_active_params("cross_mp")
+        TOP_N_CROSS_MP = params.get("top_n", TOP_N_CROSS_MP)
+        SCORE_THRESHOLD = params.get("score_threshold", SCORE_THRESHOLD)
+        LISTING_WINDOW = params.get("listing_window", LISTING_WINDOW)
+        return params
+    except Exception:
+        return {
+            "top_n": TOP_N_CROSS_MP,
+            "score_threshold": SCORE_THRESHOLD,
+            "listing_window": LISTING_WINDOW,
+        }
+
+
+# 模块加载时同步一次参数
+load_params()
 
 
 # ============== 物种映射加载 ==============
@@ -112,6 +150,15 @@ def _load_data_chunk(start_date, end_date, warmup_days=WARMUP_DAYS):
         return pl.DataFrame()
 
     df = daily_cs.join(min60_eod, on=["date", "symbol"], how="inner")
+
+    # 额外加载 DXQR/ZLCC 因子 (用于状态信号加分, 不参与物种计算)
+    _SIGNAL_FACTORS = ["qd", "sd", "jqd", "jsd", "zl1", "zl2", "zl3", "zl6", "zl12"]
+    sig_daily = load_daily_cs(start_date, end_date, _SIGNAL_FACTORS, warmup_days=warmup_days)
+    sig_min60 = load_min60_eod(start_date, end_date, _SIGNAL_FACTORS, warmup_days=warmup_days)
+    if not sig_daily.is_empty():
+        df = df.join(sig_daily, on=["date", "symbol"], how="left")
+    if not sig_min60.is_empty():
+        df = df.join(sig_min60, on=["date", "symbol"], how="left")
 
     # 加载收盘价用于多均线趋势检测 (MA135需要较长warmup)
     close_warmup_days = max(warmup_days, 300)  # MA135+3日斜率≈138交易日≈200自然日
@@ -218,23 +265,25 @@ def _apply_species(df: pl.DataFrame, species_event_map: pl.DataFrame) -> pl.Data
         df = df.with_columns(score_expr.cast(pl.Float32).alias(f"_score_{sp_id}"))
         df = df.drop(trigger_cols)
 
+        # 注: 选股流程中 species_id 仍为子策略 ID (用于 select_top20_per_species 分组选股)
+        #     最终在 _format_output 中统一改为 SP_CROSS_MP, 子策略 ID 移到 sub_species_id
         sp_scores = df.select([
             "date", "symbol",
             pl.col(f"_score_{sp_id}").alias("species_score"),
             pl.lit(sp_id).alias("species_id"),
-        ]).filter(pl.col("species_score").abs() > 1e-6)
+        ]).filter(pl.col("species_score").abs() > SCORE_THRESHOLD)
         all_scores.append(sp_scores)
 
     if not all_scores:
         return pl.DataFrame()
 
     scores_df = pl.concat(all_scores, how="diagonal_relaxed")
-    top20_df = select_top20_per_species(scores_df, top_n=20)
+    top20_df = select_top20_per_species(scores_df, top_n=TOP_N_CROSS_MP)
     if top20_df.is_empty():
         return pl.DataFrame()
 
     n_species = top20_df["species_id"].n_unique()
-    final_top20 = select_final_top20_diverse(top20_df, n_species=n_species, top_n=20)
+    final_top20 = select_final_top20_diverse(top20_df, n_species=n_species, top_n=TOP_N_CROSS_MP)
     return final_top20
 
 
@@ -310,8 +359,11 @@ def _format_output(final_top20: pl.DataFrame) -> pl.DataFrame:
     """格式化为实验页面兼容 schema
 
     Returns:
-        DataFrame [date, symbol, name, rank, score, species_id, source,
-                   is_new, consecutive_days, total_days, norm_score, species_score]
+        DataFrame [date, symbol, name, rank, score, species_id, sub_species_id, source,
+                   is_new, consecutive_days, total_days, species_score]
+
+    注: species_id 统一为 SP_CROSS_MP (父物种 ID, 唯一标识)
+        sub_species_id 记录子策略来源 (SP_TREND_VOLDRY 等)
     """
     if final_top20.is_empty():
         return pl.DataFrame()
@@ -326,6 +378,9 @@ def _format_output(final_top20: pl.DataFrame) -> pl.DataFrame:
             lambda s: name_map.get(s, ""), return_dtype=pl.Utf8
         ).alias("name"),
         pl.lit(SOURCE).alias("source"),
+        # species_id 统一为父物种 ID, 子策略 ID 移到 sub_species_id
+        pl.col("species_id").alias("sub_species_id"),
+        pl.lit(SPECIES_ID).alias("species_id"),
     ])
 
     # 计算上榜天数
@@ -333,8 +388,9 @@ def _format_output(final_top20: pl.DataFrame) -> pl.DataFrame:
 
     # 列顺序
     cols_order = [
-        "date", "symbol", "name", "rank", "score", "species_id", "source",
+        "date", "symbol", "name", "rank", "score", "species_id", "sub_species_id", "source",
         "is_new", "consecutive_days", "total_days", "species_score",
+        "dxqr_zlcc_boost", "signal_type",
     ]
     cols = [c for c in cols_order if c in result.columns]
     result = result.select(cols).sort(["date", "rank"])
@@ -359,6 +415,9 @@ def predict_cross_mp(date_key: str, n: int = 20,
     """
     target_dt = date(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
 
+    # 同步自动进化参数
+    load_params()
+
     # 1. 加载物种映射
     species_map = preloaded_species_map
     if species_map is None:
@@ -375,10 +434,16 @@ def predict_cross_mp(date_key: str, n: int = 20,
         df = _add_quantiles(df)
 
     # 3. 应用物种 (在整个 df 上, _apply_species 内部按 date 分组选 top20)
+    df = df.filter(pl.col("close") > 3)  # 排除垃圾股 (<3元)
     final_top20 = _apply_species(df, species_map)
     if final_top20.is_empty():
         print(f"  ✗ {date_key} 无 Top20 结果")
         return pl.DataFrame()
+
+    # 3.5 DXQR/ZLCC 状态信号加分
+    from sandbox.experiments.dxqr_zlcc_signals import apply_dxqr_zlcc_signals
+    final_top20 = apply_dxqr_zlcc_signals(final_top20, df, target_dt, "norm_score",
+                                          daily_prefix="d_", m60_prefix="m_")
 
     # 4. 只保留目标日期
     final_top20 = final_top20.filter(pl.col("date") == target_dt)
@@ -398,12 +463,23 @@ def predict_cross_mp(date_key: str, n: int = 20,
     # 6. 合并历史 + 当日, 一起计算上榜天数, 然后过滤到当日
     if history_df is not None and not history_df.is_empty():
         # 合并历史和当前, 重新计算
-        combined = pl.concat([
-            history_df.select(["date", "symbol", "rank", "score", "species_id", "source"]),
-            final_top20.rename({"final_rank": "rank", "norm_score": "score"})
-                .with_columns(pl.lit(SOURCE).alias("source"))
-                .select(["date", "symbol", "rank", "score", "species_id", "source"])
-        ], how="diagonal_relaxed")
+        # 注: 历史数据可能没有 sub_species_id 列 (旧 schema), 用 coalesce 兼容
+        history_cols = ["date", "symbol", "rank", "score", "species_id", "source"]
+        if "sub_species_id" in history_df.columns:
+            history_cols.append("sub_species_id")
+            hist_sel = history_df.select(history_cols)
+        else:
+            # 旧数据没有 sub_species_id, 用 species_id 兼容 (旧 species_id 即子策略 ID)
+            hist_sel = history_df.select(history_cols).with_columns(
+                pl.col("species_id").alias("sub_species_id")
+            )
+
+        cur_sel = final_top20.rename({"final_rank": "rank", "norm_score": "score"}) \
+            .with_columns(pl.lit(SOURCE).alias("source")) \
+            .with_columns(pl.col("species_id").alias("sub_species_id")) \
+            .select(["date", "symbol", "rank", "score", "species_id", "sub_species_id", "source"])
+
+        combined = pl.concat([hist_sel, cur_sel], how="diagonal_relaxed")
         combined = _compute_listing_days(combined)
         # 过滤到当日
         result = combined.filter(pl.col("date") == target_dt)
@@ -412,6 +488,8 @@ def predict_cross_mp(date_key: str, n: int = 20,
             final_top20.select(["date", "symbol", "species_score", "norm_score"]),
             on=["date", "symbol"], how="left"
         )
+        # 统一 species_id 为父物种 ID (历史数据可能仍是子策略 ID)
+        result = result.with_columns(pl.lit(SPECIES_ID).alias("species_id"))
     else:
         result = _format_output(final_top20)
 
@@ -425,9 +503,12 @@ def predict_cross_mp(date_key: str, n: int = 20,
         )
     if "source" not in result.columns:
         result = result.with_columns(pl.lit(SOURCE).alias("source"))
+    if "sub_species_id" not in result.columns:
+        # 兜底: 无 sub_species_id 时填充空值
+        result = result.with_columns(pl.lit("").alias("sub_species_id"))
 
     cols_order = [
-        "date", "symbol", "name", "rank", "score", "species_id", "source",
+        "date", "symbol", "name", "rank", "score", "species_id", "sub_species_id", "source",
         "is_new", "consecutive_days", "total_days", "species_score",
     ]
     cols = [c for c in cols_order if c in result.columns]
@@ -450,6 +531,11 @@ def replay_cross_mp(start_date: str = "2025-01-01",
     Returns:
         全量 Top20 DataFrame, 同时写入 OUTPUT_PATH
     """
+    # 同步自动进化参数
+    load_params()
+    print(f"  cross_mp 参数: top_n={TOP_N_CROSS_MP}, score_threshold={SCORE_THRESHOLD}, "
+          f"listing_window={LISTING_WINDOW}")
+
     start_dt = date.fromisoformat(start_date)
     end_dt = date.fromisoformat(end_date)
 
@@ -497,12 +583,18 @@ def replay_cross_mp(start_date: str = "2025-01-01",
 
         # 3. 应用物种 (一次处理整个 chunk)
         print(f"  应用物种 + 选 Top20...")
+        df = df.filter(pl.col("close") > 3)  # 排除垃圾股 (<3元)
         chunk_top20 = _apply_species(df, species_map)
         if chunk_top20.is_empty():
             print(f"  无 Top20 结果, 跳过")
             del df
             gc.collect()
             continue
+
+        # 3.5 DXQR/ZLCC 状态信号加分
+        from sandbox.experiments.dxqr_zlcc_signals import apply_dxqr_zlcc_signals
+        chunk_top20 = apply_dxqr_zlcc_signals(chunk_top20, df, None, "norm_score",
+                                              daily_prefix="d_", m60_prefix="m_")
 
         # 只保留 chunk 内的日期 (排除 warmup 期)
         chunk_top20 = chunk_top20.filter(
@@ -533,22 +625,33 @@ def replay_cross_mp(start_date: str = "2025-01-01",
     final_top20 = _format_output_with_listing(final_top20)
     final_top20 = final_top20.sort(["date", "rank"])
 
-    # 7. 保存
+    # 7. 保存 (增量合并: 仅替换本次 replay 日期段, 保留其余历史数据)
     PathGuard.ensure_dir(OUTPUT_PATH.parent)
+    from sandbox.experiments.top20_store import merge_replay_result
+    final_top20 = merge_replay_result(OUTPUT_PATH, final_top20)
     final_top20.write_parquet(str(OUTPUT_PATH))
-    print(f"[Replay 保存] {OUTPUT_PATH}")
+    print(f"[Replay 保存] {OUTPUT_PATH} ({len(final_top20)} 行, {final_top20['date'].n_unique()} 交易日)")
 
     # 8. 简要统计
     print(f"\n[统计]")
     print(f"  交易日: {final_top20['date'].n_unique()}")
     print(f"  总行数: {len(final_top20)}")
-    print(f"  涉及物种: {final_top20['species_id'].n_unique()}")
-    sp_dist = final_top20.group_by("species_id").agg(
-        pl.len().alias("n"),
-        pl.col("score").mean().alias("avg_score"),
-    ).sort("n", descending=True)
-    print(f"  物种分布:")
-    print(sp_dist)
+    print(f"  物种 ID: {final_top20['species_id'].n_unique()} (统一为 SP_CROSS_MP)")
+    # 按 sub_species_id 显示子策略分布 (元物种内部融合 4 个子策略)
+    if "sub_species_id" in final_top20.columns:
+        print(f"  子策略分布:")
+        sub_dist = final_top20.group_by("sub_species_id").agg(
+            pl.len().alias("n"),
+            pl.col("score").mean().alias("avg_score"),
+        ).sort("n", descending=True)
+        print(sub_dist)
+    else:
+        sp_dist = final_top20.group_by("species_id").agg(
+            pl.len().alias("n"),
+            pl.col("score").mean().alias("avg_score"),
+        ).sort("n", descending=True)
+        print(f"  物种分布:")
+        print(sp_dist)
 
     # 按年统计
     final_top20_yr = final_top20.with_columns(
@@ -565,7 +668,10 @@ def replay_cross_mp(start_date: str = "2025-01-01",
 
 
 def _format_output_with_listing(final_top20: pl.DataFrame) -> pl.DataFrame:
-    """格式化 (已在 _compute_listing_days 后, 含 is_new/consec/total)"""
+    """格式化 (已在 _compute_listing_days 后, 含 is_new/consec/total)
+
+    注: species_id 统一为 SP_CROSS_MP (父物种 ID), 子策略 ID 移到 sub_species_id
+    """
     if final_top20.is_empty():
         return pl.DataFrame()
 
@@ -579,11 +685,15 @@ def _format_output_with_listing(final_top20: pl.DataFrame) -> pl.DataFrame:
             lambda s: name_map.get(s, ""), return_dtype=pl.Utf8
         ).alias("name"),
         pl.lit(SOURCE).alias("source"),
+        # species_id 统一为父物种 ID, 子策略 ID 移到 sub_species_id
+        pl.col("species_id").alias("sub_species_id"),
+        pl.lit(SPECIES_ID).alias("species_id"),
     ])
 
     cols_order = [
-        "date", "symbol", "name", "rank", "score", "species_id", "source",
+        "date", "symbol", "name", "rank", "score", "species_id", "sub_species_id", "source",
         "is_new", "consecutive_days", "total_days", "species_score",
+        "dxqr_zlcc_boost", "signal_type",
     ]
     cols = [c for c in cols_order if c in result.columns]
     return result.select(cols)

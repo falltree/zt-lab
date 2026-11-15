@@ -20,6 +20,7 @@ import streamlit as st
 import polars as pl
 
 from components.theme import apply_dark_theme
+from components.data_loader import load_trading_days_from_cs, load_empty_pick_dates, load_cross_category_resonance, load_cross_mp_alpha_resonance
 
 st.set_page_config(page_title="🧪 实验页面", page_icon="🧪", layout="wide")
 apply_dark_theme()
@@ -81,16 +82,11 @@ EXPERIMENT_DIR = Path("/home/falltree/zt-lab/sandbox/experiments")
 
 def load_experiment_top20(version: str) -> pl.DataFrame:
     """加载实验版本top20"""
-    if version == "vanguard":
+    if version == "v2":
+        # v2 = 原始Hunter因子加权排名物种 (含 DXQR/ZLCC 信号优化)
+        path = EXPERIMENT_DIR / "v2_top20.parquet"
+    elif version == "vanguard":
         path = EXPERIMENT_DIR / "vanguard_top20.parquet"
-    elif version == "range_v11":
-        path = EXPERIMENT_DIR / "range_v11_top20.parquet"
-    elif version == "cross_mp":
-        path = EXPERIMENT_DIR / "cross_mp_top20.parquet"
-    elif version == "vtype":
-        path = EXPERIMENT_DIR / "vtype_top20.parquet"
-    elif version == "reversal":
-        path = EXPERIMENT_DIR / "reversal_top20.parquet"
     elif version == "smart_gated":
         path = EXPERIMENT_DIR / "smart_gated_top20.parquet"
     else:
@@ -125,44 +121,154 @@ def _cached_latest_closes(symbols_tuple: tuple) -> dict:
     return load_latest_closes(list(symbols_tuple))
 
 
-# 加载数据
+# 加载数据 — 实验页面保留: V2 / V4 / V8 / Vanguard / Smart-Gated
+# (range_v11 / cross_mp / vtype / reversal 已迁移至主页面)
+v2_df = load_experiment_top20("v2")
 v4_df = load_experiment_top20("v4")
 v8_df = load_experiment_top20("v8")
 vanguard_df = load_experiment_top20("vanguard")
-range_v11_df = load_experiment_top20("range_v11")
-cross_mp_df = load_experiment_top20("cross_mp")
-vtype_df = load_experiment_top20("vtype")
 smart_gated_df = load_experiment_top20("smart_gated")
 
+v2_dates = sorted(v2_df['date'].unique().to_list()) if len(v2_df) > 0 else []
 v4_dates = sorted(v4_df['date'].unique().to_list()) if len(v4_df) > 0 else []
 v8_dates = sorted(v8_df['date'].unique().to_list()) if len(v8_df) > 0 else []
 vanguard_dates = sorted(vanguard_df['date'].unique().to_list()) if len(vanguard_df) > 0 else []
-range_v11_dates = sorted(range_v11_df['date'].unique().to_list()) if len(range_v11_df) > 0 else []
-cross_mp_dates = sorted(cross_mp_df['date'].unique().to_list()) if len(cross_mp_df) > 0 else []
-vtype_dates = sorted(vtype_df['date'].unique().to_list()) if len(vtype_df) > 0 else []
 smart_gated_dates = sorted(smart_gated_df['date'].unique().to_list()) if len(smart_gated_df) > 0 else []
-all_exp_dates = sorted(set(v4_dates + v8_dates + vanguard_dates + range_v11_dates + cross_mp_dates + vtype_dates + smart_gated_dates))
+all_exp_dates = sorted(set(v2_dates + v4_dates + v8_dates + vanguard_dates + smart_gated_dates))
+trading_days = load_trading_days_from_cs()
+# 加载各 source 的"已预测但无符合条件选股"标记日期
+v2_empty_dates = load_empty_pick_dates("v2")
+v4_empty_dates = load_empty_pick_dates("v4")
+v8_empty_dates = load_empty_pick_dates("v8")
+vanguard_empty_dates = load_empty_pick_dates("vanguard")
+smart_gated_empty_dates = load_empty_pick_dates("smart_gated")
 
-if not all_exp_dates:
-    st.error("无实验数据。请先运行 sandbox/experiments/generate_experiment_top20.py")
-    st.stop()
+# 实验物种 → trainhub predict 命令映射
+_EXP_PREDICT_CMD = {
+    "v2":         "v2-predict",
+    "v4":         "v4-predict",
+    "v8":         "v8-predict",
+    "vanguard":   "vanguard-predict",
+    "smart_gated": "smart-gated-predict",
+}
+
+def _exp_classify_date(ds: str, version: str) -> tuple[str, str]:
+    """分类日期（实验页面专用，按当前选中物种检查）"""
+    _ver_dates_map = {
+        "v2": set(d.isoformat() for d in v2_dates),
+        "v4": set(d.isoformat() for d in v4_dates),
+        "v8": set(d.isoformat() for d in v8_dates),
+        "vanguard": set(d.isoformat() for d in vanguard_dates),
+        "smart_gated": set(d.isoformat() for d in smart_gated_dates),
+    }
+    _ver_empty_map = {
+        "v2": v2_empty_dates,
+        "v4": v4_empty_dates,
+        "v8": v8_empty_dates,
+        "vanguard": vanguard_empty_dates,
+        "smart_gated": smart_gated_empty_dates,
+    }
+    ver_dates = _ver_dates_map.get(version, set())
+    ver_empty = _ver_empty_map.get(version, set())
+    today = date.today()
+    target = date.fromisoformat(ds)
+    is_future = target > today or (target == today and datetime.now().hour < 19)
+    is_weekend = target.weekday() >= 5
+
+    if is_future:
+        if is_weekend:
+            return "future_non_trading", "未来非交易日（周末），无法预测"
+        return "future_unavailable", "未来日期，市场尚未交易"
+
+    if ds in ver_dates:
+        return "has_data", "已有预测数据"
+
+    # 已预测但无符合条件选股 (marker 已写) → 不可重复触发预测
+    if ds in ver_empty:
+        return "predicted_empty", "当日已预测，无符合条件选股"
+
+    # 历史日期无top20数据:
+    # - 如果是今天 → can_predict (橙色可点击, 可触发predict)
+    # - 如果是历史日期 (< 今天) → replay已覆盖但无候选, 灰色不可点击
+    if ds in trading_days:
+        if target == today:
+            return "can_predict", "今日交易日，CS数据已就绪，可预测"
+        else:
+            return "non_trading", "当日无符合条件选股（replay无候选）"
+
+    if is_weekend:
+        return "non_trading", "周末，非交易日"
+
+    # 检查是否为节假日
+    for offset in range(1, 5):
+        for d in [target - timedelta(days=offset), target + timedelta(days=offset)]:
+            if d.isoformat() in trading_days:
+                return "non_trading", "节假日，非交易日"
+
+    return "need_update", "交易日但数据未更新，需先执行 dh update"
+
+def _exp_run_prediction(ds: str, version: str) -> bool:
+    """执行实验物种的预测"""
+    import subprocess
+    cmd_name = _EXP_PREDICT_CMD.get(version, "v4-predict")
+    try:
+        cmd = [sys.executable, "trainhub.py", "civilization", cmd_name, "--date", ds]
+        result = subprocess.run(cmd, capture_output=True, text=True, cwd="/home/falltree/zt-lab", timeout=300)
+        if result.returncode != 0:
+            st.error(f"{cmd_name} 预测失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
+            return False
+        return True
+    except subprocess.TimeoutExpired:
+        st.error(f"{cmd_name} 预测超时（5分钟）")
+        return False
+    except Exception as e:
+        st.error(f"{cmd_name} 预测异常: {e}")
+        return False
+
+def _exp_run_datahub_update() -> bool:
+    """执行 datahub update all + update-index"""
+    import subprocess
+    try:
+        result = subprocess.run([sys.executable, "datahub.py", "update", "all"],
+                                capture_output=True, text=True, cwd="/home/falltree/zt-lab", timeout=600)
+        if result.returncode != 0:
+            st.error(f"datahub update 失败: {result.stderr[-500:] if result.stderr else '未知错误'}")
+            return False
+        subprocess.run([sys.executable, "datahub.py", "update-index"],
+                       capture_output=True, text=True, cwd="/home/falltree/zt-lab", timeout=300)
+        return True
+    except subprocess.TimeoutExpired:
+        st.error("datahub update 超时（10分钟），请手动执行")
+        return False
+    except Exception as e:
+        st.error(f"datahub update 执行异常: {e}")
+        return False
 
 # 初始化session state
 if "exp_selected_date" not in st.session_state:
     st.session_state.exp_selected_date = all_exp_dates[-1].isoformat()
-if "exp_active_version" not in st.session_state or st.session_state.exp_active_version in ("vanguard", "reversal"):
-    # Vanguard 已迁移至主页面, 逆势已迁移至主页面, 回退到 V4
+if "exp_active_version" not in st.session_state or st.session_state.exp_active_version in ("range_v11", "cross_mp", "vtype", "reversal"):
+    # range_v11/cross_mp/vtype/reversal 已迁移至主页面, 回退到 V4
     st.session_state.exp_active_version = "v4"
 
 # ===== 侧边栏 =====
 with st.sidebar:
     st.markdown("### 🧪 实验页面")
-    st.markdown("V4/V8猎手因子 + Range v1.1 震荡物种 + 跨周期物种 + V型反转物种 Top20 (2022-2026)  ·  Vanguard / 逆势 已迁移至主页面 🚀")
+    st.markdown("V2/V4/V8/Vanguard 猎手因子 + Smart-Gated 元物种 Top20 (2022-2026)  ·  range_v11/cross_mp/vtype/reversal 已迁移至主页面 🚀")
     st.divider()
 
-    # 版本切换 (6 列)
-    v1_col, v2_col, v3_col, v4_col, v5_col, v6_col = st.columns(6)
+    # 版本切换 (5 列): V2 / V4 / V8 / Vanguard / Smart-Gated
+    v1_col, v2_col, v3_col, v4_col, v5_col = st.columns(5)
     with v1_col:
+        st.button(
+            "V2",
+            key="exp_btn_v2",
+            type="primary" if st.session_state.exp_active_version == "v2" else "secondary",
+            use_container_width=True,
+            on_click=lambda: st.session_state.update({"exp_active_version": "v2"}),
+            help="V2 = 原始Hunter因子加权排名物种 (强势突破选股, 含 DXQR/ZLCC 信号优化)",
+        )
+    with v2_col:
         st.button(
             "V4",
             key="exp_btn_v4",
@@ -171,7 +277,7 @@ with st.sidebar:
             on_click=lambda: st.session_state.update({"exp_active_version": "v4"}),
             help="V4 事件硬过滤+Hunter排名",
         )
-    with v2_col:
+    with v3_col:
         st.button(
             "V8",
             key="exp_btn_v8",
@@ -180,34 +286,16 @@ with st.sidebar:
             on_click=lambda: st.session_state.update({"exp_active_version": "v8"}),
             help="V8 突破前夜特征",
         )
-    with v3_col:
-        st.button(
-            "Range v1.1",
-            key="exp_btn_range_v11",
-            type="primary" if st.session_state.exp_active_version == "range_v11" else "secondary",
-            use_container_width=True,
-            on_click=lambda: st.session_state.update({"exp_active_version": "range_v11"}),
-            help="震荡物种 v1.1: 100技术事件+18结构事件, 全交易日replay",
-        )
     with v4_col:
         st.button(
-            "跨周期",
-            key="exp_btn_cross_mp",
-            type="primary" if st.session_state.exp_active_version == "cross_mp" else "secondary",
+            "Vanguard",
+            key="exp_btn_vanguard",
+            type="primary" if st.session_state.exp_active_version == "vanguard" else "secondary",
             use_container_width=True,
-            on_click=lambda: st.session_state.update({"exp_active_version": "cross_mp"}),
-            help="跨周期物种: 日线+60min EOD 6状态协同, 4动量/突破物种64combo, V2 多均线趋势检测 (2022-2026 replay)",
+            on_click=lambda: st.session_state.update({"exp_active_version": "vanguard"}),
+            help="Vanguard 突破先锋物种 (已合并到主页面 v2.1, 此处保留供对比)",
         )
     with v5_col:
-        st.button(
-            "V型反转",
-            key="exp_btn_vtype",
-            type="primary" if st.session_state.exp_active_version == "vtype" else "secondary",
-            use_container_width=True,
-            on_click=lambda: st.session_state.update({"exp_active_version": "vtype"}),
-            help="V型反转物种 V3: V2基础过滤 + 回撤深度过滤(pre_ret_20d<=-10%) + 6个负信号减分(假反弹偏向状态), mean=4.37% vs V2 2.09% (2022-2026 replay, 49号验证)",
-        )
-    with v6_col:
         st.button(
             "智能门控",
             key="exp_btn_smart_gated",
@@ -219,14 +307,12 @@ with st.sidebar:
 
     # 日历 — 按当前版本过滤日期
     _active_ver = st.session_state.exp_active_version
-    if _active_ver == "v8":
+    if _active_ver == "v2":
+        _version_dates = v2_dates
+    elif _active_ver == "v8":
         _version_dates = v8_dates
-    elif _active_ver == "range_v11":
-        _version_dates = range_v11_dates
-    elif _active_ver == "cross_mp":
-        _version_dates = cross_mp_dates
-    elif _active_ver == "vtype":
-        _version_dates = vtype_dates
+    elif _active_ver == "vanguard":
+        _version_dates = vanguard_dates
     elif _active_ver == "smart_gated":
         _version_dates = smart_gated_dates
     else:
@@ -319,7 +405,23 @@ with st.sidebar:
                                   on_click=lambda d=ds: st.session_state.update({"exp_selected_date": d}),
                                   use_container_width=True)
                     else:
-                        st.button(str(day), key=f"exp_cal_{ds}", disabled=True, use_container_width=True)
+                        cat, detail = _exp_classify_date(ds, _active_ver)
+                        if cat in ("can_predict", "need_update"):
+                            # 可预测的日期 — 可点击，触发预测
+                            st.button(str(day), key=f"exp_cal_{ds}",
+                                      on_click=lambda d=ds: st.session_state.update({
+                                          "exp_selected_date": d, "exp_trigger_predict": d
+                                      }),
+                                      use_container_width=True)
+                        elif cat == "predicted_empty":
+                            # 已预测但无符合条件选股 — 灰色禁用 + ⊙ 标记区分"未预测"
+                            st.markdown(
+                                f"<div style='text-align:center;color:#94a3b8;font-size:13px;"
+                                f"padding:6px 0;border-radius:6px;' title='{detail}'>⊙{day}</div>",
+                                unsafe_allow_html=True
+                            )
+                        else:
+                            st.button(str(day), key=f"exp_cal_{ds}", disabled=True, use_container_width=True)
 
     # 回到最新 (当前版本最新日期)
     latest_exp_date = _version_dates[-1].isoformat() if _version_dates else all_exp_dates[-1].isoformat()
@@ -401,12 +503,76 @@ with st.sidebar:
 selected_date = st.session_state.exp_selected_date
 active_version = st.session_state.exp_active_version
 
+# 处理触发预测（实验页面）
+if st.session_state.get("exp_trigger_predict"):
+    predict_date = st.session_state.exp_trigger_predict
+    st.session_state.exp_trigger_predict = None
+
+    cat, detail = _exp_classify_date(predict_date, active_version)
+
+    if cat in ("non_trading", "future_non_trading", "future_unavailable"):
+        st.warning(f"**{predict_date}** {detail}，无法预测")
+        st.stop()
+
+    if cat == "has_data":
+        st.session_state.exp_selected_date = predict_date
+        st.rerun()
+
+    # 需要先更新数据
+    if cat in ("need_update", "future_no_data"):
+        with st.spinner(f"正在更新数据（dh update all + update-index），请稍候..."):
+            update_ok = _exp_run_datahub_update()
+        if not update_ok:
+            st.stop()
+        trading_days = load_trading_days_from_cs()
+        cat, detail = _exp_classify_date(predict_date, active_version)
+        if cat not in ("can_predict", "has_data"):
+            st.warning(f"**{predict_date}** 数据更新后仍无法预测：{detail}")
+            st.stop()
+
+    _ver_label = {"v2": "V2", "v4": "V4", "v8": "V8", "vanguard": "Vanguard", "smart_gated": "智能门控"}.get(active_version, active_version.upper())
+    with st.spinner(f"正在执行 **{predict_date}** 的预测（{_ver_label}），请稍候..."):
+        success = _exp_run_prediction(predict_date, active_version)
+
+    if success:
+        # 重新加载当前版本数据 + empty marker 缓存
+        if active_version == "v2":
+            v2_df = load_experiment_top20("v2")
+            v2_dates = sorted(v2_df['date'].unique().to_list()) if len(v2_df) > 0 else []
+            v2_empty_dates = load_empty_pick_dates("v2")
+        elif active_version == "v4":
+            v4_df = load_experiment_top20("v4")
+            v4_dates = sorted(v4_df['date'].unique().to_list()) if len(v4_df) > 0 else []
+            v4_empty_dates = load_empty_pick_dates("v4")
+        elif active_version == "v8":
+            v8_df = load_experiment_top20("v8")
+            v8_dates = sorted(v8_df['date'].unique().to_list()) if len(v8_df) > 0 else []
+            v8_empty_dates = load_empty_pick_dates("v8")
+        elif active_version == "vanguard":
+            vanguard_df = load_experiment_top20("vanguard")
+            vanguard_dates = sorted(vanguard_df['date'].unique().to_list()) if len(vanguard_df) > 0 else []
+            vanguard_empty_dates = load_empty_pick_dates("vanguard")
+        elif active_version == "smart_gated":
+            smart_gated_df = load_experiment_top20("smart_gated")
+            smart_gated_dates = sorted(smart_gated_df['date'].unique().to_list()) if len(smart_gated_df) > 0 else []
+            smart_gated_empty_dates = load_empty_pick_dates("smart_gated")
+        st.session_state.exp_selected_date = predict_date
+        # 检查是否有选股结果
+        from components.data_loader import load_top20 as _load_top20
+        _check_df = _load_top20(predict_date, source=active_version)
+        if _check_df is None or _check_df.is_empty():
+            st.info(f"**{predict_date}** 预测完成，但当日无符合条件的选股。{_ver_label}")
+        else:
+            st.success(f"**{predict_date}** 预测完成！{_ver_label}")
+        st.rerun()
+    else:
+        st.stop()
+
 version_labels = {
+    "v2": "V2 — Hunter因子加权排名+DXQR/ZLCC信号优化",
     "v4": "V4 — 事件硬过滤+排名",
     "v8": "V8 — 突破前夜特征",
-    "range_v11": "Range v1.1 — 震荡物种 (100技术+18结构事件)",
-    "cross_mp": "跨周期物种 — 日线+60min EOD 协同 (4物种64combo, V2 多均线趋势检测)",
-    "vtype": "V型反转物种 V3 — 真假反弹差异 (V2+回撤深度过滤+负信号减分, mean=4.37% vs V2 2.09%)",
+    "vanguard": "Vanguard — 突破先锋物种 (合并前原物种, 供对比)",
     "smart_gated": "Smart-Gated 物种 V6 — Regime-Gated 物种融合 (bull/sideways=cross_mp; bear=严格只用reversal; panic=reversal+vtype/cross_mp)",
 }
 
@@ -414,14 +580,12 @@ st.markdown(f"## 🧪 实验页面: {version_labels[active_version]}")
 st.markdown(f"**日期**: {selected_date}")
 
 # 加载选中日期的数据（只显示Top20）
-if active_version == "v8":
+if active_version == "v2":
+    exp_df = v2_df
+elif active_version == "v8":
     exp_df = v8_df
-elif active_version == "range_v11":
-    exp_df = range_v11_df
-elif active_version == "cross_mp":
-    exp_df = cross_mp_df
-elif active_version == "vtype":
-    exp_df = vtype_df
+elif active_version == "vanguard":
+    exp_df = vanguard_df
 elif active_version == "smart_gated":
     exp_df = smart_gated_df
 else:
@@ -435,9 +599,22 @@ if len(day_df) > 20:
     day_df = day_df.with_columns(pl.Series("rank", ranks))
 
 if day_df.is_empty():
-    _ver_label = {"v4": "V4", "v8": "V8", "range_v11": "Range v1.1", "cross_mp": "跨周期", "vtype": "V型反转", "smart_gated": "智能门控"}.get(active_version, active_version.upper())
-    st.warning(f"⚠️ {selected_date} 无 {_ver_label} 实验数据, 请在日历中选择绿色日期")
+    _ver_label = {"v2": "V2", "v4": "V4", "v8": "V8", "vanguard": "Vanguard", "smart_gated": "智能门控"}.get(active_version, active_version.upper())
+    cat, detail = _exp_classify_date(selected_date, active_version)
+    if cat in ("can_predict", "need_update"):
+        st.info(f"**{selected_date}** 暂无 {_ver_label} 数据。点击日历中该日期的按钮可自动触发预测。")
+    elif cat == "predicted_empty":
+        st.info(f"**{selected_date}** {detail}。日历中以 ⊙ 标识, 无需重复触发预测。")
+    else:
+        st.warning(f"⚠️ {selected_date} 无 {_ver_label} 实验数据：{detail}")
     st.stop()
+
+# 跨类别共振 symbol 集合 — 同日期被不同类别文明也选中的股票 (用于整行高亮)
+resonance_symbols = load_cross_category_resonance(selected_date, active_version)
+
+# cross_mp alpha 共振 symbol 集合 — cross_mp 与 v2/v4/v8/vanguard 互选的股票 (金色高亮)
+# 回测证明: 这类共振 T+5 收益 +2.6%~+4.6%, 是最强 alpha 组合核
+cross_mp_alpha_symbols = load_cross_mp_alpha_resonance(selected_date, active_version)
 
 # 加载收盘价（使用缓存避免重复加载）
 symbols = day_df['symbol'].to_list()
@@ -500,16 +677,14 @@ for row in day_df.sort('rank').iter_rows(named=True):
     else:
         change_cls, change_str = "change-flat", "-"
 
-    version_label = {"v4": "V4", "v8": "V8", "range_v11": "Range v1.1", "cross_mp": "跨周期", "vtype": "V型反转", "smart_gated": "智能门控"}.get(active_version, active_version.upper())
+    version_label = {"v2": "V2", "v4": "V4", "v8": "V8", "vanguard": "Vanguard", "smart_gated": "智能门控", "cross_mp": "跨周期"}.get(active_version, active_version.upper())
 
-    # 跨周期物种 / Range v1.1 / V型反转: 用 species_id 中文名替代统一版本标签
-    _species_zh = {
+    # 跨周期文明子策略中文名 (cross_mp 是元文明, species_id=CIV_CROSS_MP, sub_species_id 记录子物种)
+    _cross_mp_sub_zh = {
         "SP_TREND_VOLDRY": "趋势缩量蓄势",
         "SP_BREAKOUT_PULLBACK": "突破回撤买点",
         "SP_TREND_DIP": "趋势回撤买点",
         "SP_VOL_BREAKOUT": "量能突破",
-        "SP_VTYPE_REVERSAL": "V型反转",
-        "SP_SMART_GATED_V6": "智能门控",
     }
     # Smart-Gated: source 列显示实际子物种 (cross_mp/vtype/v2/reversal)
     _smart_gated_source_zh = {
@@ -518,19 +693,14 @@ for row in day_df.sort('rank').iter_rows(named=True):
         "v2": "V2动量",
         "reversal": "逆势",
     }
-    if active_version == "cross_mp":
-        sid = row.get("species_id", "")
-        species_display = _species_zh.get(sid, sid or version_label)
-    elif active_version == "range_v11":
-        sid = row.get("species_id", "")
-        species_display = sid if sid else version_label
-    elif active_version == "vtype":
-        sid = row.get("species_id", "")
-        species_display = _species_zh.get(sid, sid or version_label)
-    elif active_version == "smart_gated":
+    if active_version == "smart_gated":
         # source 列是实际子物种 (cross_mp/vtype/v2/reversal), 显示中文
         src = row.get("source", "")
         species_display = _smart_gated_source_zh.get(src, src or version_label)
+    elif active_version == "cross_mp":
+        # cross_mp 元物种: 优先从 sub_species_id 读取子策略中文名, 旧数据回退到 species_id
+        sub_sp = row.get("sub_species_id") or row.get("species_id", "")
+        species_display = _cross_mp_sub_zh.get(sub_sp, sub_sp or version_label)
     else:
         species_display = version_label
 
@@ -542,12 +712,31 @@ for row in day_df.sort('rank').iter_rows(named=True):
     else:
         streak_html = f'<span style="color:#f59e0b;font-weight:600;">{consecutive_days}/{total_days}</span>'
 
-    row_bg = ' style="background:rgba(16,185,129,0.08);"' if is_new else ''
+    # 跨类别共振整行高亮 (紫色) + cross_mp alpha 共振高亮 (金色, 优先级最高)
+    is_resonance = symbol in resonance_symbols
+    is_cross_mp_alpha = symbol in cross_mp_alpha_symbols
+    if is_cross_mp_alpha:
+        # 金色: cross_mp 与 v2/v4/v8/vanguard 互选的 alpha 共振 (T+5 +2.6%~+4.6%)
+        row_bg = ' style="background:rgba(245,158,11,0.25); box-shadow: inset 3px 0 0 #f59e0b;"'
+    elif is_resonance:
+        row_bg = ' style="background:rgba(168,85,247,0.22); box-shadow: inset 3px 0 0 #a855f7;"'
+    elif is_new:
+        row_bg = ' style="background:rgba(16,185,129,0.08);"'
+    else:
+        row_bg = ''
+
+    # 共振行代码前缀标记: ⚡ cross_mp alpha (金色), 🔀 跨类别共振 (紫色), 可叠加
+    prefix_parts = []
+    if is_cross_mp_alpha:
+        prefix_parts.append("⚡")
+    if is_resonance:
+        prefix_parts.append("🔀")
+    symbol_display = f"{' '.join(prefix_parts)} {symbol}" if prefix_parts else symbol
 
     table_html += f"""
 <tr{row_bg}>
     <td class="rank-cell {rank_cls}">{rank}</td>
-    <td class="code-cell">{symbol}</td>
+    <td class="code-cell">{symbol_display}</td>
     <td class="name-cell">{name}</td>
     <td class="species-cell">{species_display}</td>
     <td class="{score_cls}">{score_str}</td>
@@ -560,5 +749,7 @@ for row in day_df.sort('rank').iter_rows(named=True):
 table_html += "</tbody></table></div>"
 table_html += """<div style="color:#64748b; font-size:13px; margin-top:8px; padding:0 4px;">
 ⚠️ 实验数据 — 仅供研究，不影响ACOS V2/2.1正式结果
+<br>🔀 <span style="color:#a855f7;">紫色高亮</span> = 跨类别共振股 (同日被不同类别文明也选中: trend/reversal 互跨)
+<br>⚡ <span style="color:#f59e0b;">金色高亮</span> = 跨周期 alpha 共振 (cross_mp 与 v2/v4/v8/vanguard 同日同时选中, 回测 T+5 +2.6%~+4.6%)
 </div>"""
 st.markdown(table_html, unsafe_allow_html=True)

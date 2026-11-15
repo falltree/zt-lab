@@ -307,6 +307,10 @@ def worker_compute_single(symbol: str, freq: str, all_affected_dates: List[date]
     if "volume" in new_bars.columns:
         new_bars = new_bars.filter(pl.col("volume") > 0)
 
+    # 新增窗口内全是停牌bar（无成交）：无需更新因子，跳过并保持原状态
+    if new_bars.is_empty() or new_bars.height == 0:
+        return None, (state_dict or None)
+
     # 获取或初始化状态
     if state_dict is not None:
         # 有缓存状态，检查有效性
@@ -545,7 +549,21 @@ class IncrementalUpdater:
         
         # 7. 合并结果，只保留新增日期的因子
         logger.info(f'\n[7/7] 合并结果，只保留新增日期的因子')
-        df_new_all = pl.concat(all_results, rechunk=True)
+        # 跨worker列对齐：增量递推路径(以dif开头)与全量回退路径(以pdi开头)列顺序不同
+        # 需统一列顺序后再concat，否则会ShapeError
+        ref_cols = all_results[0].columns
+        aligned_results = []
+        for df in all_results:
+            if list(df.columns) == list(ref_cols):
+                aligned_results.append(df)
+            elif set(df.columns) == set(ref_cols):
+                aligned_results.append(df.select(ref_cols))
+            else:
+                # 列集合不同，只保留共同列
+                common = [c for c in ref_cols if c in df.columns]
+                aligned_results.append(df.select(common))
+                ref_cols = common
+        df_new_all = pl.concat(aligned_results, rechunk=True)
         logger.info(f'✅ 计算结果: {len(df_new_all)} 行')
         
         time_col = "datetime" if freq == "min60" else "date"

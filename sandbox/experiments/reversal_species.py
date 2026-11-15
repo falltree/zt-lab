@@ -90,7 +90,9 @@ SOURCE = "reversal"
 # 因子集 (V4-l 需要 lb 计算布林下轨超跌; V6e 需要 mdi/rsi1/jzd 计算强共振事件)
 FACTORS = ["lb"]
 RESONANCE_FACTORS = ["mdi", "rsi1", "jzd"]  # V6e 强共振事件所需因子
-ALL_REQUIRED_FACTORS = list(set(FACTORS + RESONANCE_FACTORS))
+# DXQR/ZLCC 因子 (用于状态信号加分)
+SIGNAL_FACTORS = ["qd", "sd", "jqd", "jsd", "zl1", "zl2", "zl3", "zl6", "zl12"]
+ALL_REQUIRED_FACTORS = list(set(FACTORS + RESONANCE_FACTORS + SIGNAL_FACTORS))
 ROLL_WINDOW = 120
 Z_P10 = -1.282
 Z_P30 = -0.524
@@ -131,6 +133,38 @@ STRONG_RESONANCE_EVENTS = [
 
 TOP_N = 20
 WARMUP_DAYS = 200
+
+
+def load_params() -> dict:
+    """从 species_param_store 加载当前激活参数到模块全局变量
+
+    自动进化系统 (species_optimizer) 通过修改 storage/species_params/active/reversal.json
+    调整这些参数, 本函数在 predict/replay 入口处调用以同步最新参数.
+    """
+    global RP_60D_MAX, RP_5D_MIN, CLOSE_VS_SMX_MIN
+    global SMX_PENALTY_THRESHOLD, SMX_PENALTY_COEF, TOP_N
+
+    try:
+        from sandbox.experiments.species_param_store import load_active_params
+        params = load_active_params("reversal")
+        RP_60D_MAX = params.get("rp_60d_max", RP_60D_MAX)
+        RP_5D_MIN = params.get("rp_5d_min", RP_5D_MIN)
+        CLOSE_VS_SMX_MIN = params.get("close_vs_smx_min", CLOSE_VS_SMX_MIN)
+        SMX_PENALTY_THRESHOLD = params.get("smx_penalty_threshold", SMX_PENALTY_THRESHOLD)
+        SMX_PENALTY_COEF = params.get("smx_penalty_coef", SMX_PENALTY_COEF)
+        TOP_N = params.get("top_n", TOP_N)
+        return params
+    except Exception:
+        return {
+            "rp_60d_max": RP_60D_MAX, "rp_5d_min": RP_5D_MIN,
+            "close_vs_smx_min": CLOSE_VS_SMX_MIN,
+            "smx_penalty_threshold": SMX_PENALTY_THRESHOLD,
+            "smx_penalty_coef": SMX_PENALTY_COEF, "top_n": TOP_N,
+        }
+
+
+# 模块加载时同步一次参数
+load_params()
 
 # ============== SMX 生命线计算 (通达信公式 Python 实现) ==============
 
@@ -406,17 +440,45 @@ def add_rolling_quantiles(df):
     return df
 
 
-def compute_scores(df, target_dates):
-    """计算 V6d 物种评分 (V5g + 强共振 OR 硬过滤 + 加权)
+def compute_market_regime(df):
+    """计算每日市场 regime (无前视), 加到 df 的 regime 列
 
-    V6d 设计 (宁缺毋滥, 不强求每天选满 20 只):
+    基于全市场中位数 close + MA20/MA60 + 5日收益 (与 smart_gated 系列一致):
+      - panic:   ret5 < -3%
+      - bear:    ma20 < ma60 AND ret5 < -1%
+      - bull:    ma20 > ma60 AND ret5 > 0
+      - sideways: 其他
+    """
+    daily = df.group_by("date", maintain_order=True).agg(pl.col("close").median().alias("mc"))
+    daily = daily.sort("date").with_columns(
+        pl.col("mc").rolling_mean(20).alias("ma20"),
+        pl.col("mc").rolling_mean(60).alias("ma60"),
+        (pl.col("mc") / pl.col("mc").shift(5) - 1.0).alias("ret5"),
+    )
+    regime = (pl.when(pl.col("ret5") < -0.03).then(pl.lit("panic"))
+              .when((pl.col("ma20") > pl.col("ma60")) & (pl.col("ret5") > 0)).then(pl.lit("bull"))
+              .when((pl.col("ma20") < pl.col("ma60")) & (pl.col("ret5") < -0.01)).then(pl.lit("bear"))
+              .otherwise(pl.lit("sideways")))
+    daily = daily.with_columns(regime.alias("regime")).select(["date", "regime"])
+    return df.join(daily, on="date", how="left")
+
+
+def compute_scores(df, target_dates):
+    """计算 V6d-Adaptive 物种评分 (分regime自适应)
+
+    V6d-Adaptive (基于52/54号研究, 用户原则: 任何市场都有逆势反弹股):
+      - 严格层 (bear/panic 日, tier=1): 保持 V6d 严格条件 (宁缺毋滥, 保住已验证优势)
+          bear_align + rp_60d<=-5% + rp_5d>=0 + lb_el + close_vs_smx>=-1 + 强共振OR + score>0
+      - 相对层 (全regime, tier=0, 严格候选不足时兜底): 相对超跌池 (任何市场都有候选)
+          个股自身120日 _rp_5d <= p25 (相对超跌)
+          + _daily_ret>0 AND _ret_2d>0 (反弹确认)
+          + close>3
+      两层共用 V6d 评分 (V5g base_score + 强共振加权) 排序, 严格层优先
+
+    V6d 原始设计 (宁缺毋滥, 不强求每天选满 20 只):
       V5g 候选池 + 强共振事件 (mdi_el OR rsi1_eh OR jzd_tdn) 硬过滤 + 加权
       跨期 top20: avg_last=+0.85%, big_dn=3.2% (实际replay)
       7月 top20:  avg_last=+5.08%, big_dn=1.2% (实际replay)
-      特性: 仅当强共振事件触发时才入选, 候选数随市场状态自然波动
-        - 下跌末期/震荡市: 候选较多 (10-20只/天)
-        - 牛市/温和市: 候选稀少 (0-5只/天), 部分日期可能无候选
-        这正是 "宁缺毋滥" 的体现, 不在缺乏强共振信号时强行选股
 
     V6d 硬过滤 (V5g 全部条件 + 强共振 OR 过滤):
       1. bear_align = True (close < ma20 < ma60, 持续下跌趋势)
@@ -433,13 +495,36 @@ def compute_scores(df, target_dates):
 
     V6d 选股: 按 (date, final_score) 排序, 每日 top20 (候选不足时自然少于 20)
     """
+    # === 分regime自适应 (V6d-Adaptive) ===
+    # 用户原则: 无论市场形态, 都存在逆势反弹股, 不应只在下跌市场选股。
+    #  - bear/panic: 保持 V6d 严格条件 (宁缺毋滥, 保住已验证优势)
+    #  - bull/sideways: 相对超跌池 + 当日反弹 + 布林下轨 (任何市场都有候选)
+    # 相对特征 + regime 需在过滤前计算 (依赖完整历史 rolling)
+
+    # 当日/2日收益 (相对池反弹确认)
+    df = df.with_columns([
+        ((pl.col("close") / pl.col("close").shift(1).over("symbol")) - 1.0).cast(pl.Float32).alias("_daily_ret"),
+        ((pl.col("close") / pl.col("close").shift(2).over("symbol")) - 1.0).cast(pl.Float32).alias("_ret_2d"),
+    ])
+    # 相对超跌分位 (个股自身120日 _rp_5d 的 p25)
+    df = df.with_columns(
+        pl.col("_rp_5d").rolling_quantile(0.25, window_size=ROLL_WINDOW).over("symbol")
+        .cast(pl.Float32).alias("_rp_5d_q25")
+    )
+    # 抗跌信号: 全市场中位数日收益 (无前视, 用于筛选跑赢大盘的逆势抗跌股)
+    mkt_mdret = df.group_by("date", maintain_order=True).agg(
+        pl.col("_daily_ret").median().alias("_mkt_mdret")
+    )
+    df = df.join(mkt_mdret, on="date", how="left")
+    # 市场 regime (无前视)
+    df = compute_market_regime(df)
+
     # 过滤到目标日期
     df = df.filter(pl.col("date").is_in(list(set(target_dates))))
     if df.is_empty():
         return pl.DataFrame()
 
-    # === V6d 硬过滤 = V5g 全部条件 + 强共振 OR 过滤 ===
-    # 强共振 OR 过滤: mdi_el / rsi1_eh / jzd_tdn 至少触发一个
+    # === 强共振 OR (mdi_el / rsi1_eh / jzd_tdn 至少触发一个) ===
     has_resonance = pl.lit(False)
     for event_name, factor, event_type, weight in STRONG_RESONANCE_EVENTS:
         if event_type == "el":
@@ -453,14 +538,33 @@ def compute_scores(df, target_dates):
         if col in df.columns:
             has_resonance = has_resonance | pl.col(col)
 
-    df = df.filter(
-        pl.col("_bear_align")
-        & (pl.col("_rp_60d") <= RP_60D_MAX)
-        & (pl.col("_rp_5d") >= RP_5D_MIN)
-        & pl.col("_lb_el")
-        & (pl.col("_close_vs_smx") >= CLOSE_VS_SMX_MIN)
-        & has_resonance
-    )
+    # 分regime两层过滤 (质量优先 + 覆盖保障)
+    # 严格层 (bear/panic): V6d 严格条件, 质量优先 (保住已验证优势)
+    strict_candidates = df.filter(
+        (pl.col("_bear_align")
+         & (pl.col("_rp_60d") <= RP_60D_MAX)
+         & (pl.col("_rp_5d") >= RP_5D_MIN)
+         & pl.col("_lb_el")
+         & (pl.col("_close_vs_smx") >= CLOSE_VS_SMX_MIN)
+         & has_resonance
+         & (pl.col("close") > 3))  # 排除垃圾股 (<3元)
+    ).with_columns(pl.lit(1).alias("_sel_tier"))
+    # 相对层 (全regime, 严格候选不足时兜底): 相对超跌 + 反弹确认 + 抗跌 (任何市场都有候选)
+    # 抗跌信号: 当日涨幅 >= 全市场中位数日收益, 体现"不跟随大盘下跌"的逆势优势
+    rel_candidates = df.filter(
+        ((pl.col("_rp_5d") <= pl.col("_rp_5d_q25"))   # 相对超跌 (自身120日p25)
+         & (pl.col("_daily_ret") > 0)                  # 当日反弹
+         & (pl.col("_ret_2d") > 0)                     # 反弹持续2天 (确认反弹成功)
+         & (pl.col("_daily_ret") >= pl.col("_mkt_mdret"))  # 跑赢大盘 (抗跌/逆势)
+         & (pl.col("close") > 3))
+    ).with_columns(pl.lit(0).alias("_sel_tier"))
+
+    if strict_candidates.is_empty() and rel_candidates.is_empty():
+        return pl.DataFrame()
+
+    # 合并: 严格层优先 (tier=1 排前), 同tier内按 final_score 排序 (评分在下方计算)
+    df = pl.concat([strict_candidates, rel_candidates], how="diagonal_relaxed")
+    df = df.unique(subset=["date", "symbol"], keep="first")  # 严格层优先 (先concat)
     if df.is_empty():
         return pl.DataFrame()
 
@@ -490,12 +594,16 @@ def compute_scores(df, target_dates):
         (base_score + resonance_bonus).cast(pl.Float32).alias("final_score")
     )
 
-    # V6d: final_score > 0 过滤 (仅保留正分候选)
-    df = df.filter(pl.col("final_score") > 0)
+    # 分层质量门: 严格层要求 score>0 (V6d 已验证), 相对层为覆盖保障不做 score 过滤
+    df = df.filter(
+        ((pl.col("_sel_tier") == 1) & (pl.col("final_score") > 0))
+        | (pl.col("_sel_tier") == 0)
+    )
 
-    # V6d 选股: 按 (date, final_score) 排序, 每日 top20 (候选不足时自然少于 20)
-    df = df.sort(["date", "final_score"], descending=[False, True])
+    # 选股: 严格层优先 (tier=1), 同tier内按 final_score 排序, 每日 top20
+    df = df.sort(["date", "_sel_tier", "final_score"], descending=[False, True, True])
     df = df.group_by("date", maintain_order=True).head(TOP_N)
+    df = df.drop("_sel_tier")
 
     return df.select(["date", "symbol", "final_score"])
 
@@ -523,6 +631,8 @@ def _format_top20(topn_df):
 # ============== 单日预测 ==============
 
 def predict_reversal(date_key, n=20):
+    # 同步自动进化参数
+    load_params()
     target_dt = date(int(date_key[:4]), int(date_key[4:6]), int(date_key[6:8]))
     df = load_cs_and_ohlcv(target_dt, target_dt, WARMUP_DAYS)
     if df.is_empty():
@@ -532,6 +642,10 @@ def predict_reversal(date_key, n=20):
     scored = compute_scores(df, [target_dt])
     if scored.is_empty():
         return None
+    # DXQR/ZLCC 状态信号加分
+    from sandbox.experiments.dxqr_zlcc_signals import apply_dxqr_zlcc_signals
+    scored = apply_dxqr_zlcc_signals(scored, df, target_dt, "final_score",
+                                      daily_prefix="d_", m60_prefix="m60_")
     del df
     gc.collect()
     result = _format_top20(scored)
@@ -543,6 +657,11 @@ def predict_reversal(date_key, n=20):
 # ============== 全量 Replay ==============
 
 def replay_reversal(start_date=None, end_date=None):
+    # 同步自动进化参数
+    load_params()
+    print(f"  reversal 参数: rp_60d_max={RP_60D_MAX}, rp_5d_min={RP_5D_MIN}, "
+          f"close_vs_smx_min={CLOSE_VS_SMX_MIN}, smx_penalty={SMX_PENALTY_THRESHOLD}/{SMX_PENALTY_COEF}, "
+          f"top_n={TOP_N}")
     # 扫描 CS 文件以确定可用交易日 (从 2022-01 开始, 支持 4+ 年全量 replay)
     scan_start = date.fromisoformat(start_date) if start_date else date(2022, 1, 1)
     scan_end = date.fromisoformat(end_date) if end_date else date.today()
@@ -589,6 +708,12 @@ def replay_reversal(start_date=None, end_date=None):
         df = add_rolling_quantiles(df)
         df = add_smx(df)
         scored = compute_scores(df, chunk_dates)
+
+        # DXQR/ZLCC 状态信号加分
+        if not scored.is_empty():
+            from sandbox.experiments.dxqr_zlcc_signals import apply_dxqr_zlcc_signals
+            scored = apply_dxqr_zlcc_signals(scored, df, None, "final_score",
+                                              daily_prefix="d_", m60_prefix="m60_")
 
         if not scored.is_empty():
             all_topn.append(scored)
