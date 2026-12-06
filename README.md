@@ -1,12 +1,10 @@
-# zt-lab — ACOS (Alpha Civilization Operating System)
-
+# ACOS (Alpha Civilization Operating System)
+                         --by ZT-Lab
 个人小型量化平台 · A personal quantitative research platform for China A-shares:
 point-in-time-correct data infrastructure, a Tongdaxin-exact factor engine,
 and a training pipeline with strict replay governance.
-Built over ~3 months of iterative development.
+Based on Ryzen4500U+12G RAM
 
-> **Status:** development paused. The code is published as-is, as a reference
-> for the architecture and engineering approach.
 
 ## What it does
 
