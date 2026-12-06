@@ -1,5 +1,5 @@
-# ACOS (Alpha Civilization Operating System)
-                         --by ZT-Lab
+# ACOS (Alpha Civilization Operating System)  --by ZT-Lab
+                         
 个人小型量化平台 · A personal quantitative research platform for China A-shares:
 point-in-time-correct data infrastructure, a Tongdaxin-exact factor engine,
 and a training pipeline with strict replay governance.
