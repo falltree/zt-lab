@@ -4,8 +4,6 @@ A personal quantitative research system for China A-shares: point-in-time-correc
 data infrastructure, a Tongdaxin-exact factor engine, and a training pipeline
 with strict replay governance. Built over ~3 months of iterative development.
 
-> **Status:** development paused. The code is published as-is, as a reference
-> for the architecture and engineering approach.
 
 ## What it does
 
